@@ -123,20 +123,8 @@ export const workflowLifecycleService = {
       throw new ServiceOverloadedError(waitingCount, MAX_QUEUE_DEPTH);
     }
 
-    // 3. Atomically reserve credits for the run (ensures workspace balance >= 100)
-    const RESERVED_CREDITS = 100;
-    const reserveReferenceId = idempotencyKey
-      ? `reserve-${workflow.workspace_id}-${idempotencyKey}`
-      : `reserve-${workflow.workspace_id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-    await creditLedgerService.reserveCredits(
-      workflow.workspace_id,
-      "pending",
-      RESERVED_CREDITS,
-      reserveReferenceId
-    );
-
-    // 4. Create WorkflowRun record with P2002 race recovery on unique idempotencyKey
+    // 3. Create WorkflowRun record with P2002 race recovery on unique idempotencyKey.
+    // The run row must exist before credits are reserved: the ledger row references it.
     let run;
     try {
       run = await prisma.workflowRun.create({
@@ -171,6 +159,23 @@ export const workflowLifecycleService = {
         }
       }
       throw createErr;
+    }
+
+    // 4. Atomically reserve credits for the run (ensures workspace balance >= 100)
+    const RESERVED_CREDITS = 100;
+    try {
+      await creditLedgerService.reserveCredits(
+        workflow.workspace_id,
+        run.id,
+        RESERVED_CREDITS,
+        `reserve-${run.id}`
+      );
+    } catch (reserveErr: any) {
+      await prisma.workflowRun.update({
+        where: { id: run.id },
+        data: { status: "FAILED", error: reserveErr.message, completedAt: new Date() },
+      });
+      throw reserveErr;
     }
 
     // 5. Enqueue execution job for background worker pool
