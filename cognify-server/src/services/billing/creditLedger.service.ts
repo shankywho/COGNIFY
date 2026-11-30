@@ -167,6 +167,10 @@ export const creditLedgerService = {
     actualAmount: number
   ) {
     return prisma.$transaction(async (tx) => {
+      // The balance moves only by the ledger rows this call actually writes,
+      // so settling the same run twice is a no-op.
+      let netDelta = 0;
+
       // 1. Release reserved hold if previously reserved
       if (reservedAmount > 0) {
         const releaseRef = `settle-release-${runId}`;
@@ -183,6 +187,7 @@ export const creditLedgerService = {
               referenceId: releaseRef,
             },
           });
+          netDelta += reservedAmount;
         }
       }
 
@@ -201,10 +206,10 @@ export const creditLedgerService = {
             referenceId: commitRef,
           },
         });
+        netDelta -= actualAmount;
       }
 
       // 3. Atomically adjust workspace credit_balance by the net delta (hold refund - actual commit)
-      const netDelta = reservedAmount - actualAmount;
       let newBalance = 0;
       if (netDelta !== 0) {
         const updated = await tx.$queryRaw<{ credit_balance: number }[]>`
