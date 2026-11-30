@@ -10,6 +10,8 @@ import { ScorerName, SCORERS, scoreCase, percentile, judgeUnavailableReason, ren
 
 export const MAX_EVAL_CASES = Number(process.env.MAX_EVAL_CASES || 100);
 const CASE_CONCURRENCY = Number(process.env.EVAL_CASE_CONCURRENCY || 4);
+const GENERATION_ATTEMPTS = 3;
+const retryBaseMs = () => Number(process.env.EVAL_RETRY_BASE_MS || 1000);
 
 export class EvalValidationError extends Error {
   public statusCode = 400;
@@ -108,15 +110,24 @@ export const evalRunner = {
       let output: string | null = null;
       let usage = { promptTokens: 0, completionTokens: 0, model: version.model, usageEstimated: false };
       let generationError: string | null = null;
-      try {
-        const { text, ...u } = await llmGateway.complete(renderPrompt(version.content, c.input), {
-          model: version.model,
-          temperature: version.temperature,
-        });
-        output = text;
-        usage = u;
-      } catch (err: any) {
-        generationError = err?.message || "generation failed";
+      // Transient provider errors (429, 5xx, timeouts) are retried so scores
+      // reflect the prompt, not the provider's rate limits.
+      for (let attempt = 1; attempt <= GENERATION_ATTEMPTS; attempt++) {
+        try {
+          const { text, ...u } = await llmGateway.complete(renderPrompt(version.content, c.input), {
+            model: version.model,
+            temperature: version.temperature,
+          });
+          output = text;
+          usage = u;
+          generationError = null;
+          break;
+        } catch (err: any) {
+          generationError = `${err?.message || "generation failed"} (after ${attempt} attempt(s))`;
+          if (attempt < GENERATION_ATTEMPTS) {
+            await new Promise((r) => setTimeout(r, retryBaseMs() * 2 ** (attempt - 1)));
+          }
+        }
       }
       const latency = Date.now() - started;
 

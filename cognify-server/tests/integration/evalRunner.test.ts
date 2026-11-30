@@ -4,6 +4,7 @@ import { prisma } from "../../src/config/db";
 import { evalRunner, EvalValidationError } from "../../src/services/evals/evalRunner.service";
 import { mockCompletion } from "../../src/services/ai/providers/mock.provider";
 import { evalQueue } from "../../src/queues/evalQueue";
+import { llmGateway } from "../../src/services/ai/circuitBreaker";
 import { resetState, createFixture, closeConnections, node } from "./helpers";
 
 async function setup(opts: { credits?: number; model?: string } = {}) {
@@ -109,6 +110,36 @@ describe("eval runner", () => {
       "the judge model is checked too"
     );
     assert.equal(await prisma.evalRun.count(), 0);
+  });
+
+  // Regression: one 429 or 5xx scored the case 0 with no retry.
+  test("transient generation errors are retried; cases with no answer are unscored, not failed", async () => {
+    process.env.EVAL_RETRY_BASE_MS = "1";
+    const original = llmGateway.complete;
+    const calls: Record<string, number> = {};
+    (llmGateway as any).complete = async (prompt: string, opts: any) => {
+      calls[prompt] = (calls[prompt] || 0) + 1;
+      if (prompt.endsWith("c3")) throw new Error("503 Service Unavailable");
+      if (calls[prompt] === 1) throw new Error("429 Too Many Requests");
+      return original.call(llmGateway, prompt, opts);
+    };
+    try {
+      const { fx, version, dataset } = await setup();
+      const run = await evalRunner.create({ workspaceId: fx.workspace.id, datasetId: dataset.id, promptVersionId: version.id, scorer: "exact_match" });
+      await evalRunner.execute(run.id);
+      const done = await prisma.evalRun.findUniqueOrThrow({ where: { id: run.id }, include: { results: { include: { case: true } } } });
+
+      assert.deepEqual(calls, { "Answer: c1": 2, "Answer: c2": 2, "Answer: c3": 3 });
+      assert.equal(done.scored_cases, 2);
+      assert.equal(done.errored_cases, 1);
+      assert.equal(done.pass_rate, 1 / 2, "c1 passes, c2 fails; c3 is not counted");
+      const c3 = done.results.find((r) => r.case.input === "c3")!;
+      assert.equal(c3.score, null);
+      assert.equal(c3.passed, null);
+      assert.match(c3.error!, /503 .*after 3 attempt/);
+    } finally {
+      (llmGateway as any).complete = original;
+    }
   });
 
   test("validates scorer requirements and workspace ownership before charging", async () => {
