@@ -26,6 +26,7 @@ interface EvalRun {
   mean_score: number | null;
   pass_rate: number | null;
   scored_cases: number;
+  errored_cases: number;
   total_cases: number;
   p50_latency_ms: number | null;
   p95_latency_ms: number | null;
@@ -435,8 +436,13 @@ export default function Evals() {
                           <td className="p-1.5"><StatusBadge status={r.status} /></td>
                           <td className="p-1.5 font-mono">
                             {num(r.mean_score)}
-                            {r.status === "COMPLETED" && r.scored_cases < r.total_cases && (
-                              <div className="text-[9.5px] text-amber-400">{r.total_cases - r.scored_cases} unscored</div>
+                            {r.status === "COMPLETED" && r.errored_cases > 0 && (
+                              <div className="text-[9.5px] text-red-400" title="The model gave no answer after retries">
+                                {r.errored_cases} no answer
+                              </div>
+                            )}
+                            {r.status === "COMPLETED" && r.scored_cases + r.errored_cases < r.total_cases && (
+                              <div className="text-[9.5px] text-amber-400">{r.total_cases - r.scored_cases - r.errored_cases} unscored</div>
                             )}
                           </td>
                           <td className="p-1.5 font-mono">{pct(r.pass_rate)}</td>
@@ -508,6 +514,7 @@ function ComparisonView({
     ["Mean score", (r) => num(r.mean_score)],
     ["Pass rate", (r) => pct(r.pass_rate)],
     ["Scored cases", (r) => `${r.scored_cases}/${r.total_cases}`],
+    ["No answer", (r) => String(r.errored_cases)],
     ["p50 latency", (r) => ms(r.p50_latency_ms)],
     ["p95 latency", (r) => ms(r.p95_latency_ms)],
     ["Tokens", (r) => `${r.prompt_tokens + r.completion_tokens}${r.usage_estimated ? " (est.)" : ""}`],
