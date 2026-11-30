@@ -1,6 +1,5 @@
 import { logger } from "../../config/logger";
-import { MeshProvider } from "./providers/mesh.provider";
-import { GroqProvider } from "./providers/groq.provider";
+import { createProviders } from "./providers";
 import { AIProvider } from "./providers/base.providers";
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
@@ -138,12 +137,13 @@ export class LLMGateway {
   public fallbackBreaker: CircuitBreaker;
 
   constructor(
-    primaryProvider: AIProvider = new MeshProvider(),
-    fallbackProvider: AIProvider = new GroqProvider(),
+    primaryProvider?: AIProvider,
+    fallbackProvider?: AIProvider,
     options?: { primaryBreaker?: CircuitBreaker; fallbackBreaker?: CircuitBreaker }
   ) {
-    this.primaryProvider = primaryProvider;
-    this.fallbackProvider = fallbackProvider;
+    const defaults = primaryProvider && fallbackProvider ? null : createProviders();
+    this.primaryProvider = primaryProvider ?? defaults!.primary;
+    this.fallbackProvider = fallbackProvider ?? defaults!.fallback;
     this.primaryBreaker =
       options?.primaryBreaker ||
       new CircuitBreaker({

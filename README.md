@@ -237,7 +237,9 @@ Compose starts Postgres (`pgvector/pgvector:pg16`) and Redis, then a one-shot `m
 
 Log in with the seeded demo account: `demo@cognify.ai` / `Demo1234!`. The workspace "Primary Operations" contains three sample workflows and one completed sample run.
 
-LLM nodes call Groq. Without a key, runs are dispatched and executed by the worker but fail at the first LLM step with `401 Invalid API Key`. To run them for real:
+Or click **Try the live demo** on the landing page or sign-in page. It creates a throwaway guest account (24h token, 300 credits, 5 per IP per hour) with one demo workflow.
+
+With no LLM key set, LLM steps use a deterministic offline mock provider, so runs complete end to end. Responses are tagged `[mock-llm ...]`. Set `LLM_PROVIDER=mock` to force the mock even when keys are set. To use a real model:
 
 ```bash
 GROQ_API_KEY=gsk_... docker compose up --build
@@ -253,7 +255,7 @@ Requires Node.js 20 and npm 10.
 
 ```bash
 npm install
-cp .env.example cognify-server/.env      # set GROQ_API_KEY if you want LLM steps to succeed
+cp .env.example cognify-server/.env      # leave GROQ_API_KEY empty to use the mock LLM
 docker compose up -d postgres redis
 npm run db:generate && npm run db:migrate && npm run db:seed
 npm run dev                               # web on :5173, API + worker on :3000
@@ -290,6 +292,10 @@ Staff-level design justifications and trade-off analyses are preserved in [docs/
 ## Production Deployment
 
 The API and worker are the same image (`docker/Dockerfile.server`, target `runtime`), started with `SERVICE_ROLE=api` or `SERVICE_ROLE=worker`. Before starting a new release, run `npx prisma migrate deploy` against the production database.
+
+`render.yaml` is a Render blueprint for the API (free plan, runs migrations on start), worker (starter plan), Redis and Postgres. `vercel.json` builds the web client; set `VITE_API_URL` to the API's `/api` URL in Vercel and `CLIENT_URL` to the web origin on Render.
+
+New accounts get 1,000 starter credits (`SIGNUP_CREDITS`); a run reserves 100. Guest accounts get 300 (`GUEST_CREDITS`).
 
 ### Database Vector & Full-Text Indexes
 

@@ -9,10 +9,6 @@ import { Footer } from "@/components/footer";
 import Home from "./pages/landingpage/Home";
 
 // Lazy-loaded marketing sub-pages (Split into on-demand chunks)
-const About = lazy(() => import("./pages/landingpage/About"));
-const Blog = lazy(() => import("./pages/landingpage/Blog"));
-const BlogPost = lazy(() => import("./pages/landingpage/BlogPost"));
-const Careers = lazy(() => import("./pages/landingpage/Careers"));
 const Contact = lazy(() => import("./pages/landingpage/Contact"));
 const Playground = lazy(() => import("./pages/landingpage/Playground"));
 const Pricing = lazy(() => import("./pages/landingpage/Pricing"));
@@ -81,10 +77,6 @@ function App() {
               {/* Public Marketing Landing Pages */}
               <Route path="/" element={<Home />} />
               <Route element={<PublicLayout />}>
-                <Route path="/about" element={<About />} />
-                <Route path="/blog" element={<Blog />} />
-                <Route path="/blog/:slug" element={<BlogPost />} />
-                <Route path="/careers" element={<Careers />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/playground" element={<Playground />} />
                 <Route path="/pricing" element={<Pricing />} />

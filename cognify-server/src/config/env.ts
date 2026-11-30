@@ -16,6 +16,10 @@ export const env = {
   MESH_API_KEY:
     process.env.MESH_API_KEY || "",
 
+  // "mock" forces the offline deterministic provider
+  LLM_PROVIDER:
+    process.env.LLM_PROVIDER || "",
+
   REDIS_URL: process.env.REDIS_URL,
   REDIS_HOST:
     process.env.REDIS_HOST || "127.0.0.1",

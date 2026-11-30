@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/button";
 import { Logo } from "@/components/logo";
+import { TryDemoButton } from "@/components/try-demo-button";
 
 const useAuthTarget = () => {
   const [target, setTarget] = useState("/sign-in");
@@ -148,7 +149,6 @@ export function Nav() {
               { label: "Vector Memory", href: "#memory" },
               { label: "Observability", href: "#observability" },
               { label: "Pricing Plans", href: "/pricing", isRoute: true },
-              { label: "About Cognify", href: "/about", isRoute: true },
             ].map((item) => (
               item.isRoute ? (
                 <Link
@@ -238,9 +238,7 @@ function Hero() {
                 Start Building Free
                 <ArrowRight className="size-4 shrink-0 ml-1" />
               </Button>
-              <Button as="a" href="#demo" size="lg" variant="secondary" leftIcon={<Play className="size-3.5 fill-current" />}>
-                View Live DAG
-              </Button>
+              <TryDemoButton />
             </div>
 
             {/* 1-Line Developer Quickstart */}
@@ -393,7 +391,6 @@ function WorkflowVisual() {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [activeStep, setActiveStep] = useState(4); // 0=none, 1=node0, 2=node1, 3=node2, 4=all
   const [isSimulating, setIsSimulating] = useState(false);
-  const [throughput, setThroughput] = useState(2481);
 
   const currentWf = SEEDED_WORKFLOWS[selectedIdx];
 
@@ -409,7 +406,6 @@ function WorkflowVisual() {
     setTimeout(() => setActiveStep(4), stepDuration * 4);
     setTimeout(() => {
       setIsSimulating(false);
-      setThroughput((prev) => prev + 1);
     }, stepDuration * 5);
   };
 
@@ -456,7 +452,7 @@ function WorkflowVisual() {
           <span className="size-1.5 rounded-full bg-white animate-pulse" />
           <span className="text-zinc-300">DAG Runtime: Ready</span>
           <span className="text-zinc-600">·</span>
-          <span className="text-zinc-400">{throughput.toLocaleString()} runs processed</span>
+          <span className="text-zinc-500">Illustrative sample run</span>
         </div>
 
         <button
@@ -634,12 +630,12 @@ function Node({
 /* ----------------------------- ENGINEERING INVARIANTS STRIP ----------------------------- */
 function EngineeringInvariants() {
   const metrics = [
-    { label: "Sub-Second P95", value: "< 45ms", sub: "Groq LPU + Redis Cache" },
-    { label: "Token Savings", value: "75%+", sub: "Step-Level Replay HIT" },
-    { label: "Vector Precision", value: "1536-dim", sub: "pgvector HNSW + RRF" },
-    { label: "Atomic Balance Lock", value: "O(1)", sub: "Zero Row Contention" },
-    { label: "Breaker Recovery", value: "99.9%", sub: "Automatic 429 Failover" },
-    { label: "Production Blueprints", value: "3", sub: "Seeded Golden DAGs" },
+    { label: "Failure Recovery", value: "Replay", sub: "Resume From Failed Step" },
+    { label: "Run Tracing", value: "Live", sub: "Per-Step Events Over Socket.io" },
+    { label: "Vector Memory", value: "1536-dim", sub: "pgvector HNSW + Full-Text" },
+    { label: "Credit Ledger", value: "Atomic", sub: "Reserve, Settle, Refund" },
+    { label: "LLM Failover", value: "Breaker", sub: "Primary + Fallback Provider" },
+    { label: "Example Workflows", value: "3", sub: "Seeded On First Run" },
   ];
 
   return (
@@ -683,7 +679,7 @@ function ArchitectureSection() {
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              {["Topological DAG Ordering", "75%+ Token Savings on Replay", "SQL-Enforced Multi-Tenancy"].map((t) => (
+              {["Topological DAG Ordering", "Resume From Failed Step", "SQL-Enforced Multi-Tenancy"].map((t) => (
                 <span key={t} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border border-white/10 bg-white/5 text-zinc-300">
                   <Check className="size-3 text-white" />
                   {t}
@@ -714,7 +710,7 @@ function ArchitectureSection() {
                     <span className="font-mono text-[9.5px] uppercase px-1.5 py-0.5 rounded border border-white/20 bg-white/10 text-white">Cognify Runtime</span>
                   </div>
                   <div className="mt-1 text-[11.5px] text-zinc-300 leading-relaxed font-sans">
-                    Isolated BullMQ worker pools, step-level replay saving 75%+ tokens, SQL-enforced multi-tenancy, and LLM circuit breakers with automatic failover.
+                    Isolated BullMQ worker pools, step-level replay that reuses completed steps, SQL-enforced multi-tenancy, and LLM circuit breakers with automatic failover.
                   </div>
                 </div>
               </div>
@@ -816,8 +812,8 @@ function FeatureMultiAgent() {
       task: "Intent Matching",
       latency: "48ms",
       load: 24,
-      prompt: "Classify incoming payload intent into billing dispute, technical outage, or tier upgrade within 50ms sub-second bounds.",
-      tools: ["Sub-50ms Inference", "JSON Schema Output", "Webhook Router"],
+      prompt: "Classify incoming payload intent into billing dispute, technical outage, or tier upgrade with a strict JSON schema.",
+      tools: ["Low-Latency Model", "JSON Schema Output", "Webhook Router"],
       temperature: 0.1,
       maxTokens: 512,
     },
@@ -1099,7 +1095,7 @@ export default defineWorkflow({
             desc="Every execution emits monotonic distributed sequence events over Redis Pub/Sub to Socket.io clients. If an upstream LLM node fails, retrying re-executes only downstream nodes."
           />
           <div className="mt-6 flex flex-wrap gap-2">
-            {["Monotonic Redis INCR Sequence", "75%+ Token Savings on Replay", "LLM Circuit Breakers"].map((tag) => (
+            {["Monotonic Redis INCR Sequence", "Resume From Failed Step", "LLM Circuit Breakers"].map((tag) => (
               <span key={tag} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border border-white/10 bg-white/5 text-zinc-300">
                 <Check className="size-3 text-white" />
                 {tag}
@@ -1153,7 +1149,7 @@ export default defineWorkflow({
                   <span>{copiedCode ? "Copied" : "Copy"}</span>
                 </button>
               ) : (
-                <span className="font-mono text-[10.5px] text-zinc-400">Total: 604ms</span>
+                <span className="font-mono text-[10.5px] text-zinc-400">Illustrative trace</span>
               )}
             </div>
 
@@ -1218,7 +1214,7 @@ export default defineWorkflow({
             )}
 
             <div className="mt-3.5 flex justify-between border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] text-zinc-400">
-              <span>step_replay_cache: HIT (75%+ token reduction)</span>
+              <span>step_replay: completed steps reused</span>
               <span>Redis Pub/Sub: Monotonic</span>
             </div>
           </div>
@@ -1293,7 +1289,6 @@ function Footer() {
         { label: "Architecture ADRs", href: "https://github.com/shankywho/COGNIFY/tree/main/docs" },
         { label: "GitHub Repository", href: "https://github.com/shankywho/COGNIFY" },
         { label: "Contributing Guide", href: "https://github.com/shankywho/COGNIFY/blob/main/CONTRIBUTING.md" },
-        { label: "About Cognify", href: "/about" },
       ],
     },
     {
@@ -1314,7 +1309,7 @@ function Footer() {
           <div className="md:col-span-2 text-left">
             <Logo size={26} />
             <p className="mt-3 max-w-xs text-xs text-zinc-400 leading-relaxed">
-              Enterprise AI Operations & Multi-Agent Orchestration Platform.
+              Durable AI workflow engine with step-level replay and live tracing.
             </p>
           </div>
 

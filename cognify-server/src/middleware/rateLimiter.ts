@@ -204,3 +204,12 @@ export const authRateLimit = createRateLimiter({
   name: "AuthRateLimiter",
   keyGenerator: (req) => getClientIp(req),
 });
+
+// Guest Session Limiter (IP-based: 5 guest accounts per hour)
+export const guestLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: Number(process.env.GUEST_SESSIONS_PER_HOUR || 5),
+  keyPrefix: "rl:guest",
+  name: "GuestLimiter",
+  keyGenerator: (req) => getClientIp(req),
+});

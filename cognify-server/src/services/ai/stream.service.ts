@@ -2,11 +2,31 @@ import OpenAI from "openai";
 import { env } from "../../config/env";
 import { Response } from "express";
 import { logger } from "../../config/logger";
+import { isMockLLM } from "./providers";
+import { mockCompletion } from "./providers/mock.provider";
 
 const mesh = new OpenAI({
   apiKey: env.MESH_API_KEY || "dummy_key",
   baseURL: "https://api.meshapi.ai/v1",
 });
+
+type Chunk = { choices: { delta?: { content?: string | null }; finish_reason?: string | null }[] };
+
+async function* mockStream(prompt: string): AsyncGenerator<Chunk> {
+  for (const word of mockCompletion(prompt).split(/(?<= )/)) {
+    yield { choices: [{ delta: { content: word } }] };
+  }
+  yield { choices: [{ delta: {}, finish_reason: "stop" }] };
+}
+
+async function openStream(prompt: string, model: string): Promise<AsyncIterable<Chunk>> {
+  if (isMockLLM()) return mockStream(prompt);
+  return mesh.chat.completions.create({
+    messages: [{ role: "user", content: prompt }],
+    model,
+    stream: true,
+  });
+}
 
 export const streamService = {
   /**
@@ -19,11 +39,7 @@ export const streamService = {
     model = "gpt-4o"
   ): Promise<void> {
     try {
-      const stream = await mesh.chat.completions.create({
-        messages: [{ role: "user", content: prompt }],
-        model,
-        stream: true,
-      });
+      const stream = await openStream(prompt, model);
 
       for await (const chunk of stream) {
         const delta = chunk.choices[0]?.delta?.content ?? "";
@@ -59,11 +75,7 @@ export const streamService = {
     socketEmit: (event: string, data: unknown) => void,
     model = "gpt-4o"
   ): Promise<string> {
-    const stream = await mesh.chat.completions.create({
-      messages: [{ role: "user", content: prompt }],
-      model,
-      stream: true,
-    });
+    const stream = await openStream(prompt, model);
 
     let fullResponse = "";
 

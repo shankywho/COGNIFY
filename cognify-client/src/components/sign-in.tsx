@@ -10,6 +10,8 @@ import { GoogleIcon, AppleIcon, GithubIcon } from "@/icons/general";
 import { Link, useNavigate } from "react-router-dom";
 import { AuthIllustration } from "./auth-illustration";
 import { api } from "@/utils/api";
+import { storeSession } from "@/lib/session";
+import { TryDemoButton } from "./try-demo-button";
 import { ArrowRight } from "lucide-react";
 
 export const SignIn = () => {
@@ -27,25 +29,8 @@ export const SignIn = () => {
     try {
       const response = await api.post("/auth/login", { email, password });
       
-      // Purge any stale chat sessions, workspace IDs, or local message history from previous session
-      localStorage.removeItem("chat_sessions");
-      localStorage.removeItem("activeSessionId");
-      localStorage.removeItem("activeWorkspaceId");
-      localStorage.removeItem("cognify_agents");
-      Object.keys(localStorage).forEach((key) => {
-        if (key.startsWith("messages_")) {
-          localStorage.removeItem(key);
-        }
-      });
+      storeSession(response.data);
 
-      // Save token and user details in localStorage
-      if (response.data.token) {
-        localStorage.setItem("token", response.data.token);
-      }
-      if (response.data.user) {
-        localStorage.setItem("user", JSON.stringify(response.data.user));
-      }
-      
       const searchParams = new URLSearchParams(window.location.search);
       const plan = searchParams.get("plan");
       if (plan && plan !== "FREE") {
@@ -121,6 +106,9 @@ export const SignIn = () => {
               )}
             </Button>
           </form>
+          <div className="mt-6">
+            <TryDemoButton size="lg" className="w-full py-5 rounded-lg" />
+          </div>
           <div className="mt-10 text-left">
             <span className="text-[15px] text-muted-foreground font-medium">
               New to Cognify?{" "}

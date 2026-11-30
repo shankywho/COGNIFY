@@ -1,8 +1,58 @@
+# Render blueprint: API + worker (same build, split by SERVICE_ROLE), Redis, Postgres.
+# Free plans where Render offers them; background workers start at the "starter" plan.
+# To run on free plans only, delete the worker and set SERVICE_ROLE=all on the API.
+
+envVarGroups:
+  - name: cognify-shared
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+
 services:
   - type: web
     name: cognify-api
-    env: node
+    runtime: node
     plan: free
+    rootDir: cognify-server
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
+    # Free instances have no pre-deploy step, so migrations run before the API starts.
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cognify-db
+          property: connectionString
+      - key: DIRECT_URL
+        fromDatabase:
+          name: cognify-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cognify-redis
+          property: connectionString
+      - fromGroup: cognify-shared
+      # Leave provider keys empty (or set LLM_PROVIDER=mock) to run on the offline mock LLM.
+      - key: LLM_PROVIDER
+        sync: false
+      - key: MESH_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SERVICE_ROLE
+        value: api
+      - key: CLIENT_URL
+        sync: false
+
+  - type: worker
+    name: cognify-worker
+    runtime: node
+    plan: starter
     rootDir: cognify-server
     buildCommand: npm install --include=dev && npx prisma generate && npm run build
     startCommand: npm start
@@ -12,14 +62,37 @@ services:
       - key: NODE_VERSION
         value: 20
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: cognify-db
+          property: connectionString
       - key: DIRECT_URL
-        sync: false
+        fromDatabase:
+          name: cognify-db
+          property: connectionString
       - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cognify-redis
+          property: connectionString
+      - fromGroup: cognify-shared
+      # Leave provider keys empty (or set LLM_PROVIDER=mock) to run on the offline mock LLM.
+      - key: LLM_PROVIDER
+        sync: false
+      - key: MESH_API_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false
-      - key: JWT_SECRET
-        generateValue: true
-      - key: CLIENT_URL
-        sync: false
+      - key: SERVICE_ROLE
+        value: worker
+
+  - type: keyvalue
+    name: cognify-redis
+    plan: free
+    # BullMQ needs job keys kept until jobs finish.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databases:
+  - name: cognify-db
+    plan: free
+    postgresMajorVersion: "16"

@@ -4,6 +4,7 @@ import { validate } from "../middleware/validate.middleware";
 import { authMiddleware } from "../middleware/auth.middleware";
 import { RegisterInput, LoginInput, registerSchema } from "../services/auth/auth.schema";
 import { prisma } from "../config/db";
+import { guestLimiter } from "../middleware/rateLimiter";
 
 
 const router = Router();
@@ -14,6 +15,15 @@ router.post("/register", validate(registerSchema), async( req , res ) => {
         res.status(201).json(result);
     } catch (err: any ){
         res.status(400).json({ message: err.message});
+    }
+});
+
+router.post("/guest", guestLimiter, async(_req, res) => {
+    try {
+        const result = await authService.createGuest();
+        res.status(201).json(result);
+    } catch (err: any) {
+        res.status(500).json({ message: "Could not create guest session" });
     }
 });
 
