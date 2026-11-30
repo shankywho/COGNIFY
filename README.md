@@ -170,7 +170,6 @@ cognify/
 ├── database/                  # PostgreSQL Models & Prisma ORM
 │   ├── schema.prisma          # PostgreSQL models (Users, Workspaces, Files, Embeddings, Workflows)
 │   ├── migrations/            # Version-controlled migration history
-│   ├── indexes.sql            # Production pgvector HNSW & GIN full-text indexes
 │   └── seed.ts                # Database seeding script for development
 │
 ├── docker/                    # Container Orchestration
@@ -330,13 +329,7 @@ pm2 reload server/ecosystem.config.js --env production
 
 ### Database Vector & Full-Text Indexes
 
-For staging and production environments utilizing PostgreSQL with `pgvector`, apply the production HNSW cosine index (`m=16, ef_construction=64`) and GIN full-text index:
-
-```bash
-psql "$DATABASE_URL" -f database/indexes.sql
-```
-
-The idempotent index definitions in [database/indexes.sql](database/indexes.sql) accelerate sub-5ms cosine vector similarity scans and BM25 lexical full-text lookups while enforcing workspace tenant isolation.
+The pgvector extension, the HNSW cosine index (`m=16, ef_construction=64`) and the GIN full-text index on `Embedding.content` are created by Prisma migrations (`cognify-server/prisma/migrations/20261201000100_embedding_search_indexes`). `npx prisma migrate deploy` applies them; there is no separate SQL file to run. The database must be pgvector-capable (for example the `pgvector/pgvector:pg16` image).
 
 ---
 

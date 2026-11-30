@@ -123,7 +123,7 @@ model Embedding {
   id           String    @id @default(uuid())
   content      String
   vector       Json?
-  embedding    Unsupported("vector")?
+  embedding    Unsupported("vector(1536)")?
   file_id      String?
   file         File?     @relation(fields: [file_id], references: [id], onDelete: Cascade)
   created_at   DateTime  @default(now())

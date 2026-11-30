@@ -69,7 +69,7 @@ flowchart TD
 
 ### 3. Database & Storage Layer (`database/`)
 * **Relational Store**: PostgreSQL 16 managed via Prisma ORM (`database/schema.prisma`).
-* **Vector & Lexical Search**: `pgvector` HNSW index (`embedding_hnsw_cosine_idx`) and PostgreSQL GIN full-text index (`embedding_content_gin_idx`) defined in `database/indexes.sql`.
+* **Vector & Lexical Search**: `pgvector` HNSW index (`embedding_hnsw_cosine_idx`) and PostgreSQL GIN full-text index (`embedding_content_gin_idx`) created by the Prisma migration `20261201000100_embedding_search_indexes`.
 * **Credential Vault**: AES-256-GCM envelope encryption with 12-byte random IV and 16-byte authentication tag (`server/src/services/security/vault.service.ts`).
 
 ### 4. Background Queues & Workers (`server/src/queues/`)
