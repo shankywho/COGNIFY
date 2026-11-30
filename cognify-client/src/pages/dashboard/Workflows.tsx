@@ -39,7 +39,10 @@ import {
   GitFork,
   Radio,
   Layers,
-  Sparkles
+  Sparkles,
+  UserCheck,
+  Ban,
+  RotateCcw
 } from "lucide-react";
 import { api } from "../../utils/api";
 import { getWorkflowSocket } from "../../utils/socket";
@@ -70,10 +73,34 @@ const ExecutionBadge = ({ status, latencyMs }: { status?: string; latencyMs?: nu
           FAILED
         </span>
       );
+    case "CACHED":
+      return (
+        <span
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold bg-violet-500/20 text-violet-500 border border-violet-500/30"
+          title="Output reused from the earlier run; this step did not execute again"
+        >
+          CACHED
+        </span>
+      );
     case "SKIPPED":
       return (
+        <span
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold bg-neutral-200 text-neutral-600 border border-neutral-300"
+          title="Branch not taken"
+        >
+          SKIPPED
+        </span>
+      );
+    case "WAITING_APPROVAL":
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold bg-sky-500/20 text-sky-500 border border-sky-500/30 animate-pulse">
+          AWAITING APPROVAL
+        </span>
+      );
+    case "CANCELLED":
+      return (
         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold bg-neutral-200 text-neutral-600 border border-neutral-300">
-          CACHED
+          CANCELLED
         </span>
       );
     default:
@@ -91,8 +118,14 @@ function getNodeStatusStyle(status?: string, selected?: boolean) {
   if (status === "FAILED") {
     return "border-red-500 ring-2 ring-red-400/40 shadow-sm bg-red-500/5";
   }
-  if (status === "SKIPPED") {
-    return "border-dashed border-neutral-400 opacity-80 bg-neutral-100/50";
+  if (status === "CACHED") {
+    return "border-violet-500 ring-1 ring-violet-400/30 bg-violet-500/5";
+  }
+  if (status === "WAITING_APPROVAL") {
+    return "border-sky-500 ring-2 ring-sky-400/40 bg-sky-500/5";
+  }
+  if (status === "SKIPPED" || status === "CANCELLED") {
+    return "border-dashed border-neutral-400 opacity-60";
   }
   if (selected) {
     return "border-white ring-2 ring-white/20 shadow-md";
@@ -195,7 +228,12 @@ const ConditionNode = ({ data, selected }: any) => {
       <div className="text-[10px] text-[var(--dash-muted)] bg-amber-500/5 p-1.5 rounded border border-amber-500/20 truncate">
         {String(data.operator || "contains")} {data.value ? `"${data.value}"` : ""}
       </div>
-      <Handle type="source" position={Position.Bottom} className="w-2 h-2 !bg-white !border !border-black" />
+      <div className="mt-1.5 flex justify-between text-[9px] font-bold">
+        <span className="text-emerald-500">true</span>
+        <span className="text-red-400">false</span>
+      </div>
+      <Handle id="true" type="source" position={Position.Bottom} style={{ left: "25%" }} className="w-2 h-2 !bg-emerald-500 !border !border-black" />
+      <Handle id="false" type="source" position={Position.Bottom} style={{ left: "75%" }} className="w-2 h-2 !bg-red-400 !border !border-black" />
     </div>
   );
 };
@@ -218,6 +256,30 @@ const TransformNode = ({ data, selected }: any) => {
       </div>
       <div className="text-[10px] text-[var(--dash-muted)] bg-emerald-500/5 p-1.5 rounded border border-emerald-500/20 truncate">
         Mode: {String(data.mode || "template")}
+      </div>
+      <Handle type="source" position={Position.Bottom} className="w-2 h-2 !bg-white !border !border-black" />
+    </div>
+  );
+};
+
+const ApprovalNode = ({ data, selected }: any) => {
+  return (
+    <div className={`p-4 rounded-xl border bg-[var(--dash-card-bg)] shadow-sm w-48 text-left transition-all ${getNodeStatusStyle(data.executionStatus, selected)}`}>
+      <Handle type="target" position={Position.Top} className="w-2 h-2 !bg-white !border !border-black" />
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2">
+          <div className="h-7 w-7 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-500 border border-sky-500/20">
+            <UserCheck className="h-4 w-4" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-[10px] text-sky-500 font-bold uppercase tracking-wider">Approval</span>
+            <span className="text-xs font-bold text-[var(--dash-text)] truncate max-w-[80px]">{data.label || "Human review"}</span>
+          </div>
+        </div>
+        <ExecutionBadge status={data.executionStatus} latencyMs={data.latencyMs} />
+      </div>
+      <div className="text-[10px] text-[var(--dash-muted)] bg-sky-500/5 p-1.5 rounded border border-sky-500/20 truncate">
+        Pauses the run until approved
       </div>
       <Handle type="source" position={Position.Bottom} className="w-2 h-2 !bg-white !border !border-black" />
     </div>
@@ -286,6 +348,7 @@ export const Workflows = () => {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [nodeExecutionMap, setNodeExecutionMap] = useState<Record<string, any>>({});
   const [isReplaying, setIsReplaying] = useState(false);
+  const [runStatus, setRunStatus] = useState<string | null>(null);
 
   // Mock workflows fallback
   const mockWorkflows = [
@@ -337,6 +400,8 @@ export const Workflows = () => {
     actionNode: ActionNode,
     conditionNode: ConditionNode,
     transformNode: TransformNode,
+    approvalNode: ApprovalNode,
+    approval: ApprovalNode,
     trigger: TriggerNode,
     ai: AINode,
     action: ActionNode,
@@ -565,7 +630,7 @@ export const Workflows = () => {
   };
 
   // Add a new node to canvas
-  const handleAddNode = (type: "trigger" | "ai" | "action") => {
+  const handleAddNode = (type: "trigger" | "ai" | "action" | "condition" | "approval") => {
     if (!selectedWorkflow) return;
 
     const id = `node-${Date.now()}`;
@@ -580,6 +645,12 @@ export const Workflows = () => {
     } else if (type === "ai") {
       newNode.type = "aiNode";
       newNode.data = { label: "AI Solver Step", agentType: "general", prompt: "Review this context: {{input}}" };
+    } else if (type === "condition") {
+      newNode.type = "conditionNode";
+      newNode.data = { label: "Condition", operator: "contains", value: "urgent" };
+    } else if (type === "approval") {
+      newNode.type = "approvalNode";
+      newNode.data = { label: "Human review" };
     } else {
       newNode.type = "actionNode";
       newNode.data = { label: "Slack Notification", actionType: "slack", channel: "general", message: "Result: {{input}}" };
@@ -604,6 +675,7 @@ export const Workflows = () => {
     socket.emit("join:run", { runId: activeRunId });
 
     const onStepStarted = (data: any) => {
+      setRunStatus((prev) => (prev === "PENDING" || !prev ? "RUNNING" : prev));
       if (data?.nodeId) {
         setNodeExecutionMap((prev) => ({
           ...prev,
@@ -635,7 +707,9 @@ export const Workflows = () => {
         setNodeExecutionMap((prev) => ({
           ...prev,
           [data.nodeId]: {
-            status: "FAILED",
+            // RETRYING: the step failed but has attempts left.
+            status: data.status === "RETRYING" ? "RUNNING" : "FAILED",
+            attempt: data.attempt,
             error: data.error,
             latencyMs: data.latencyMs,
           },
@@ -643,19 +717,32 @@ export const Workflows = () => {
       }
     };
 
-    const onRunCompleted = (_data: any) => {
-      if (selectedWorkflow) fetchRuns(selectedWorkflow.id);
+    const onStepWaiting = (data: any) => {
+      if (data?.nodeId) {
+        setNodeExecutionMap((prev) => ({
+          ...prev,
+          [data.nodeId]: { status: "WAITING_APPROVAL", inputJson: data.inputJson },
+        }));
+      }
     };
 
-    const onRunFailed = (_data: any) => {
+    const onRunStatus = (status: string) => () => {
+      setRunStatus(status);
       if (selectedWorkflow) fetchRuns(selectedWorkflow.id);
     };
+    const onRunCompleted = onRunStatus("COMPLETED");
+    const onRunFailed = onRunStatus("FAILED");
+    const onRunWaiting = onRunStatus("WAITING");
+    const onRunCancelled = onRunStatus("CANCELLED");
 
     socket.on("step:started", onStepStarted);
     socket.on("step:completed", onStepCompleted);
     socket.on("step:failed", onStepFailed);
     socket.on("run:completed", onRunCompleted);
     socket.on("run:failed", onRunFailed);
+    socket.on("step:waiting", onStepWaiting);
+    socket.on("run:waiting", onRunWaiting);
+    socket.on("run:cancelled", onRunCancelled);
 
     return () => {
       socket.emit("leave:run", { runId: activeRunId });
@@ -664,6 +751,9 @@ export const Workflows = () => {
       socket.off("step:failed", onStepFailed);
       socket.off("run:completed", onRunCompleted);
       socket.off("run:failed", onRunFailed);
+      socket.off("step:waiting", onStepWaiting);
+      socket.off("run:waiting", onRunWaiting);
+      socket.off("run:cancelled", onRunCancelled);
     };
   }, [activeRunId, selectedWorkflow?.id]);
 
@@ -694,6 +784,7 @@ export const Workflows = () => {
       const res = await api.get(`/workflows/${selectedWorkflow.id}/runs/${runId}`);
       const runData = res.data;
       setSelectedRun(runData);
+      setRunStatus(runData.status ?? null);
 
       if (runData.steps && Array.isArray(runData.steps)) {
         const map: Record<string, any> = {};
@@ -734,6 +825,7 @@ export const Workflows = () => {
       );
 
       const runId = res.data.runId;
+      setRunStatus("PENDING");
       setActiveRunId(runId);
       setTimeout(() => fetchRuns(selectedWorkflow.id), 1500);
     } catch (err: any) {
@@ -753,15 +845,53 @@ export const Workflows = () => {
       const res = await api.post(`/workflows/${selectedWorkflow.id}/runs/${activeRunId}/replay`, {
         fromNodeId: selectedNode.id,
       });
-      const newRunId = res.data.newRunId;
-      setActiveRunId(newRunId);
-      setNodeExecutionMap({});
-      alert(`Replay queued from node [${selectedNode.data.label || selectedNode.id}]! Run ID: ${newRunId}`);
+      // Cached steps exist as soon as the replay is created, so load them now.
+      await handleSelectRun(res.data.newRunId);
       fetchRuns(selectedWorkflow.id);
     } catch (err: any) {
       alert(err.response?.data?.message || "Failed to trigger step-level replay");
     } finally {
       setIsReplaying(false);
+    }
+  };
+
+  // Re-run a failed run from the step that failed, reusing earlier outputs
+  const handleRetryFailed = async () => {
+    if (!selectedWorkflow || !activeRunId) return;
+    try {
+      setIsReplaying(true);
+      const res = await api.post(`/workflows/${selectedWorkflow.id}/runs/${activeRunId}/replay`, {});
+      await handleSelectRun(res.data.newRunId);
+      fetchRuns(selectedWorkflow.id);
+    } catch (err: any) {
+      alert(err.response?.data?.message || "Failed to retry the run");
+    } finally {
+      setIsReplaying(false);
+    }
+  };
+
+  const handleCancelRun = async () => {
+    if (!selectedWorkflow || !activeRunId) return;
+    try {
+      await api.post(`/workflows/${selectedWorkflow.id}/runs/${activeRunId}/cancel`);
+      setRunStatus("CANCELLED");
+      fetchRuns(selectedWorkflow.id);
+    } catch (err: any) {
+      alert(err.response?.data?.message || "Failed to cancel the run");
+    }
+  };
+
+  const handleApprovalDecision = async (nodeId: string, decision: "approve" | "reject") => {
+    if (!selectedWorkflow || !activeRunId) return;
+    try {
+      await api.post(`/workflows/${selectedWorkflow.id}/runs/${activeRunId}/steps/${nodeId}/${decision}`, {});
+      setNodeExecutionMap((prev) => ({
+        ...prev,
+        [nodeId]: { ...prev[nodeId], status: decision === "approve" ? "COMPLETED" : "FAILED" },
+      }));
+      setRunStatus(decision === "approve" ? "RUNNING" : "FAILED");
+    } catch (err: any) {
+      alert(err.response?.data?.message || `Failed to ${decision}`);
     }
   };
 
@@ -1032,6 +1162,24 @@ export const Workflows = () => {
                   >
                     <Play className="h-4 w-4 fill-black" /> Run
                   </button>
+                  {activeRunId && runStatus && ["PENDING", "RUNNING", "WAITING"].includes(runStatus) && (
+                    <button
+                      onClick={handleCancelRun}
+                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-xs font-bold text-red-400 border border-red-500/30 transition-all cursor-pointer"
+                    >
+                      <Ban className="h-4 w-4" /> Cancel run
+                    </button>
+                  )}
+                  {activeRunId && runStatus === "FAILED" && (
+                    <button
+                      onClick={handleRetryFailed}
+                      disabled={isReplaying}
+                      title="Run again from the failed step; completed steps are reused, not re-executed"
+                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 text-xs font-bold text-violet-400 border border-violet-500/30 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-4 w-4" /> {isReplaying ? "Retrying..." : "Retry from failed step"}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1054,6 +1202,18 @@ export const Workflows = () => {
                   className="px-2 py-1 rounded text-[9.5px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20 cursor-pointer"
                 >
                   + Action
+                </button>
+                <button
+                  onClick={() => handleAddNode("condition")}
+                  className="px-2 py-1 rounded text-[9.5px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20 cursor-pointer"
+                >
+                  + Condition
+                </button>
+                <button
+                  onClick={() => handleAddNode("approval")}
+                  className="px-2 py-1 rounded text-[9.5px] font-bold bg-sky-500/10 text-sky-500 border border-sky-500/20 cursor-pointer"
+                >
+                  + Approval
                 </button>
               </div>
 
@@ -1189,6 +1349,23 @@ export const Workflows = () => {
                   </button>
                 )}
               </div>
+
+              {nodeExecutionMap[selectedNode.id]?.status === "WAITING_APPROVAL" && (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleApprovalDecision(selectedNode.id, "approve")}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer border-none"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    onClick={() => handleApprovalDecision(selectedNode.id, "reject")}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[11px] font-bold cursor-pointer border border-red-500/30"
+                  >
+                    Reject
+                  </button>
+                </div>
+              )}
 
               {/* Metrics: latency & tokens */}
               <div className="grid grid-cols-2 gap-2 text-[10px]">
@@ -1448,7 +1625,7 @@ export const Workflows = () => {
                     return (
                       <div
                         key={run.id}
-                        onClick={() => setSelectedRun(run)}
+                        onClick={() => handleSelectRun(run.id)}
                         className={`p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-1 text-[11px] ${
                           isRunActive
                             ? "bg-[var(--dash-hover)] border-[var(--dash-border)]"
@@ -1733,17 +1910,18 @@ export const Workflows = () => {
                 <div className="flex flex-col gap-4 overflow-y-auto max-h-[50vh] pr-1">
                   {/* Step Logs */}
                   <span className="text-[10px] text-[var(--dash-muted2)] font-bold uppercase tracking-wider block mb-1">Execution Traversal Steps:</span>
-                  {(selectedRun.logs as any[] || []).map((step, idx) => (
-                    <div key={idx} className="p-3 bg-[var(--dash-hover)] border border-[var(--dash-border)] rounded-xl flex flex-col gap-2">
+                  {(selectedRun.steps as any[] || []).map((step, idx) => (
+                    <div key={step.id ?? idx} className="p-3 bg-[var(--dash-hover)] border border-[var(--dash-border)] rounded-xl flex flex-col gap-2">
                       <div className="flex justify-between items-center text-xs font-bold text-[var(--dash-text)]">
-                        <span>Step {idx + 1}: {step.stepName}</span>
-                        <span className={`text-[9.5px] uppercase ${step.status === "SUCCESS" ? "text-emerald-400" : "text-red-400"}`}>
-                          {step.status}
+                        <span>
+                          Step {idx + 1}: {nodes.find((n) => n.id === step.nodeId)?.data?.label || step.nodeId}
+                          {step.attempt > 1 && <span className="ml-2 text-[9.5px] text-[var(--dash-muted2)]">attempt {step.attempt}</span>}
                         </span>
+                        <ExecutionBadge status={step.status} latencyMs={step.latencyMs ?? undefined} />
                       </div>
-                      {step.output && (
+                      {(step.outputText || step.outputJson) && (
                         <div className="bg-[var(--dash-card-bg)] border border-[var(--dash-border)] p-2.5 rounded-lg text-[10.5px] text-[var(--dash-text)] whitespace-pre-wrap select-text max-h-40 overflow-y-auto font-mono">
-                          {step.output}
+                          {step.outputText ?? JSON.stringify(step.outputJson, null, 2)}
                         </div>
                       )}
                       {step.error && (
