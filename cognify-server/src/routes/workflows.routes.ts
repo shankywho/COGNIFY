@@ -9,6 +9,7 @@ import {
   WorkflowNotFoundError,
   NodeNotFoundError,
 } from "../services/automation/workflowLifecycle.service";
+import { runExecutor } from "../services/automation/runExecutor.service";
 import { InsufficientCreditsError } from "../services/billing/creditLedger.service";
 import { logger } from "../config/logger";
 
@@ -297,6 +298,27 @@ router.post(
       });
 
       res.json({ message: "Workflow triggered successfully", runId: result.runId });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  }
+);
+
+/** POST /api/workflows/:id/runs/:runId/cancel — Cancel a pending, running or waiting run */
+router.post(
+  "/:id/runs/:runId/cancel",
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const { id, runId } = req.params as { id: string; runId: string };
+      const run = await prisma.workflowRun.findUnique({ where: { id: runId } });
+      if (!run || run.workflowId !== id) return res.status(404).json({ message: "Run not found" });
+      if (!(await hasWorkspaceAccess(run.workspaceId, (req as any).userId))) {
+        return res.status(403).json({ message: "Access denied to this workspace" });
+      }
+      const cancelled = await runExecutor.cancel(runId);
+      if (!cancelled) return res.status(409).json({ message: `Run is already ${run.status}` });
+      res.json({ runId, status: "CANCELLED" });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

@@ -153,6 +153,50 @@ function nodeInput(activeParents: string[], steps: StepMap, runInput: string): s
   return JSON.stringify(joined);
 }
 
+export interface StepPolicy {
+  maxAttempts: number;
+  backoffMs: number;
+  backoff: "exponential" | "fixed";
+  timeoutMs: number;
+}
+
+const RETRYABLE_TYPES = ["ai", "agent", "http", "action"];
+
+/** Per-step policy from node config (config.retry, config.timeoutMs) with type-based defaults. */
+export function stepPolicy(node: WorkflowNode): StepPolicy {
+  const type = (node.type || "").replace(/Node$/, "").toLowerCase();
+  const cfg: any = { ...(node as any).data, ...(node.config || {}) };
+  const retry = cfg.retry || {};
+  const defaultTimeout = type === "ai" || type === "agent" ? 60000 : RETRYABLE_TYPES.includes(type) ? 30000 : 10000;
+  return {
+    maxAttempts: Math.max(1, Number(retry.maxAttempts ?? (RETRYABLE_TYPES.includes(type) ? 3 : 1))),
+    backoffMs: Math.max(0, Number(retry.backoffMs ?? 500)),
+    backoff: retry.backoff === "fixed" ? "fixed" : "exponential",
+    timeoutMs: Math.max(1, Number(cfg.timeoutMs ?? defaultTimeout)),
+  };
+}
+
+export function backoffDelay(policy: StepPolicy, attempt: number): number {
+  return policy.backoff === "fixed" ? policy.backoffMs : policy.backoffMs * 2 ** (attempt - 1);
+}
+
+export class StepTimeoutError extends Error {
+  constructor(nodeId: string, ms: number) {
+    super(`Step ${nodeId} timed out after ${ms}ms`);
+    this.name = "StepTimeoutError";
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, nodeId: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StepTimeoutError(nodeId, ms)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export interface ExecuteOptions {
   runId: string;
   reservedCredits?: number;
@@ -194,6 +238,7 @@ export const runExecutor = {
 
     try {
       for (;;) {
+        if (await this.isCancelled(runId)) return { status: "CANCELLED" };
         const runnable: { node: WorkflowNode; activeParents: string[] }[] = [];
         let skipped = false;
         for (const id of graph.order) {
@@ -221,7 +266,7 @@ export const runExecutor = {
         const infraError = results.find((r) => r.status === "rejected" && !(r.reason instanceof StepFailedError));
         if (infraError) throw (infraError as PromiseRejectedResult).reason;
         results.forEach((r, i) => {
-          if (r.status === "fulfilled") steps.set(runnable[i].node.id, r.value);
+          if (r.status === "fulfilled" && r.value) steps.set(runnable[i].node.id, r.value);
         });
         const stepFailure = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
         if (stepFailure) throw stepFailure.reason;
@@ -234,6 +279,7 @@ export const runExecutor = {
       throw err; // infrastructure error: BullMQ retries and we resume from Postgres
     }
 
+    if (await this.isCancelled(runId)) return { status: "CANCELLED" };
     const unfinished = graph.order.filter((id) => !DONE.includes(steps.get(id)?.status as RunStepStatus));
     if (unfinished.length > 0) {
       await this.finishFailed(ctx, reservedCredits, `Run stalled with unfinished steps: ${unfinished.join(", ")}`);
@@ -243,97 +289,151 @@ export const runExecutor = {
     return { status: "COMPLETED" };
   },
 
-  /** Runs one node and persists its outcome. Never re-runs a step that already finished. */
+  /**
+   * Runs one node with its retry/timeout policy and persists the outcome.
+   * Never re-runs a step that already finished. Returns null if the run was
+   * cancelled between attempts.
+   */
   async runStep(
     ctx: { runId: string; workflowId: string; workspaceId: string },
     userId: string,
     node: WorkflowNode,
     input: string,
     existing?: RunStep
-  ): Promise<RunStep> {
+  ): Promise<RunStep | null> {
+    const policy = stepPolicy(node);
     const idempotencyKey = `${ctx.runId}:${node.id}`;
     const inputJson = { input };
-    const step = await prisma.runStep.upsert({
-      where: { runId_nodeId: { runId: ctx.runId, nodeId: node.id } },
-      create: {
-        runId: ctx.runId,
-        nodeId: node.id,
-        nodeType: node.type,
-        status: "RUNNING",
-        inputJson,
-        idempotencyKey,
-        attempt: 1,
-        startedAt: new Date(),
-      },
-      // A RUNNING row here means a previous worker died mid-step.
-      update: {
-        status: "RUNNING",
-        inputJson,
-        attempt: (existing?.attempt ?? 0) + 1,
-        error: null,
-        startedAt: new Date(),
-      },
-    });
+    // A RUNNING row here means a previous worker died mid-step: that counts as an attempt.
+    const firstAttempt = (existing?.attempt ?? 0) + 1;
+    const lastAttempt = Math.max(policy.maxAttempts, firstAttempt);
 
-    await runEventsService.publish({
-      type: "step:started",
-      ...ctx,
-      nodeId: node.id,
-      nodeType: node.type,
-      attempt: step.attempt,
-      inputJson,
-      status: "RUNNING",
-    });
-
-    const started = Date.now();
-    let result;
-    try {
-      result = await stepExecutor.executeStep(node, input, userId, ctx.workspaceId);
-    } catch (err: any) {
-      const message = err?.message || "Step execution failed";
-      const latencyMs = Date.now() - started;
-      await prisma.runStep.update({
-        where: { id: step.id },
-        data: { status: "FAILED", error: message, latencyMs, completedAt: new Date() },
+    for (let attempt = firstAttempt; ; attempt++) {
+      const step = await prisma.runStep.upsert({
+        where: { runId_nodeId: { runId: ctx.runId, nodeId: node.id } },
+        create: {
+          runId: ctx.runId,
+          nodeId: node.id,
+          nodeType: node.type,
+          status: "RUNNING",
+          inputJson,
+          idempotencyKey,
+          attempt,
+          startedAt: new Date(),
+        },
+        update: { status: "RUNNING", inputJson, attempt, error: null, startedAt: new Date() },
       });
+
       await runEventsService.publish({
-        type: "step:failed",
+        type: "step:started",
         ...ctx,
         nodeId: node.id,
         nodeType: node.type,
-        status: "FAILED",
-        error: message,
-        latencyMs,
+        attempt,
+        inputJson,
+        status: "RUNNING",
       });
-      throw new StepFailedError(node.id, `Step "${node.name || node.id}" failed: ${message}`);
-    }
 
-    const latencyMs = Date.now() - started;
-    const outputJson = (result.outputJson ?? { output: result.output }) as Prisma.InputJsonValue;
-    const done = await prisma.runStep.update({
-      where: { id: step.id },
-      data: {
+      const started = Date.now();
+      let result;
+      try {
+        result = await withTimeout(
+          stepExecutor.executeStep(node, input, userId, ctx.workspaceId, { idempotencyKey, runId: ctx.runId }),
+          policy.timeoutMs,
+          node.id
+        );
+      } catch (err: any) {
+        const message = err?.message || "Step execution failed";
+        const latencyMs = Date.now() - started;
+        const final = attempt >= lastAttempt;
+        await prisma.runStep.update({
+          where: { id: step.id },
+          data: { status: "FAILED", error: message, latencyMs, completedAt: new Date() },
+        });
+        await runEventsService.publish({
+          type: "step:failed",
+          ...ctx,
+          nodeId: node.id,
+          nodeType: node.type,
+          attempt,
+          status: final ? "FAILED" : "RETRYING",
+          error: message,
+          latencyMs,
+        });
+        if (final) {
+          throw new StepFailedError(
+            node.id,
+            `Step "${node.name || node.id}" failed after ${attempt} attempt(s): ${message}`
+          );
+        }
+        logger.warn(`Step ${node.id} attempt ${attempt}/${lastAttempt} failed: ${message}. Retrying.`);
+        await sleep(backoffDelay(policy, attempt));
+        if (await this.isCancelled(ctx.runId)) return null;
+        continue;
+      }
+
+      const latencyMs = Date.now() - started;
+      const outputJson = (result.outputJson ?? { output: result.output }) as Prisma.InputJsonValue;
+      const done = await prisma.runStep.update({
+        where: { id: step.id },
+        data: {
+          status: "COMPLETED",
+          outputJson,
+          outputText: outputTextOf(result),
+          latencyMs,
+          promptTokens: result.promptTokens || 0,
+          completionTokens: result.completionTokens || 0,
+          completedAt: new Date(),
+        },
+      });
+      await runEventsService.publish({
+        type: "step:completed",
+        ...ctx,
+        nodeId: node.id,
+        nodeType: node.type,
+        attempt,
         status: "COMPLETED",
         outputJson,
-        outputText: outputTextOf(result),
         latencyMs,
-        promptTokens: result.promptTokens || 0,
-        completionTokens: result.completionTokens || 0,
-        completedAt: new Date(),
-      },
+        promptTokens: done.promptTokens ?? 0,
+        completionTokens: done.completionTokens ?? 0,
+      });
+      return done;
+    }
+  },
+
+  async isCancelled(runId: string): Promise<boolean> {
+    const run = await prisma.workflowRun.findUnique({ where: { id: runId }, select: { status: true } });
+    return run?.status === "CANCELLED";
+  },
+
+  /**
+   * Cancels a run that has not finished: marks it CANCELLED, stops live steps
+   * and refunds the reservation. The executor notices before its next step.
+   */
+  async cancel(runId: string): Promise<boolean> {
+    const run = await prisma.workflowRun.findUnique({ where: { id: runId } });
+    if (!run) return false;
+    const moved = await prisma.workflowRun.updateMany({
+      where: { id: runId, status: { in: ["PENDING", "RUNNING", "WAITING"] } },
+      data: { status: "CANCELLED", completedAt: new Date(), error: "Cancelled by user" },
     });
+    if (moved.count === 0) return false;
+
+    await prisma.runStep.updateMany({
+      where: { runId, status: { in: ["PENDING", "RUNNING", "WAITING_APPROVAL"] } },
+      data: { status: "CANCELLED", completedAt: new Date() },
+    });
+    const reserve = await prisma.creditLedger.findFirst({ where: { runId, type: "RESERVE" } });
+    if (reserve) await creditLedgerService.refundReservation(run.workspaceId, runId, reserve.amount);
     await runEventsService.publish({
-      type: "step:completed",
-      ...ctx,
-      nodeId: node.id,
-      nodeType: node.type,
-      status: "COMPLETED",
-      outputJson,
-      latencyMs,
-      promptTokens: done.promptTokens ?? 0,
-      completionTokens: done.completionTokens ?? 0,
+      type: "run:cancelled",
+      runId,
+      workflowId: run.workflowId,
+      workspaceId: run.workspaceId,
+      status: "CANCELLED",
     });
-    return done;
+    return true;
   },
 
   async recordSkipped(ctx: { runId: string; workflowId: string; workspaceId: string }, node: WorkflowNode) {

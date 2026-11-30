@@ -41,6 +41,12 @@ export interface WorkflowNode {
   };
 }
 
+/** Identifies one step execution; idempotencyKey is stable across retries of the step. */
+export interface StepMeta {
+  idempotencyKey?: string;
+  runId?: string;
+}
+
 export interface StepExecutionResult {
   output: string;
   outputJson?: any;
@@ -73,7 +79,8 @@ export const stepExecutor = {
     node: WorkflowNode,
     inputContext: string,
     userId: string,
-    workspaceId: string
+    workspaceId: string,
+    meta: StepMeta = {}
   ): Promise<StepExecutionResult> {
     logger.info(`Executing step node [${node.id}] "${node.name}" of type [${node.type}]`);
     const nodeType = (node.type || "").replace(/Node$/, "").toLowerCase();

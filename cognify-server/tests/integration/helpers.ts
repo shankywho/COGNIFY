@@ -61,8 +61,10 @@ export function instrumentSteps() {
   const original = stepExecutor.executeStep;
   const calls: Record<string, number> = {};
   const failures: Record<string, (attempt: number) => Error | null> = {};
+  const delays: Record<string, number> = {};
   stepExecutor.executeStep = async (node: any, input: string, ...rest: any[]) => {
     calls[node.id] = (calls[node.id] || 0) + 1;
+    if (delays[node.id]) await new Promise((r) => setTimeout(r, delays[node.id]));
     const fail = failures[node.id]?.(calls[node.id]);
     if (fail) throw fail;
     return original.call(stepExecutor, node, input, ...rest);
@@ -71,6 +73,9 @@ export function instrumentSteps() {
     calls,
     failWhen(nodeId: string, fn: (attempt: number) => Error | null) {
       failures[nodeId] = fn;
+    },
+    delay(nodeId: string, ms: number) {
+      delays[nodeId] = ms;
     },
     restore() {
       stepExecutor.executeStep = original;

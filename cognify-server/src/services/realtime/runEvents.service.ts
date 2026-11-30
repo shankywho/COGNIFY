@@ -9,8 +9,11 @@ export type RunEventType =
   | "step:started"
   | "step:completed"
   | "step:failed"
+  | "step:waiting"
   | "run:completed"
-  | "run:failed";
+  | "run:failed"
+  | "run:waiting"
+  | "run:cancelled";
 
 export interface RunTelemetryEvent {
   type: RunEventType;
