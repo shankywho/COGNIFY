@@ -1,7 +1,7 @@
 import { prisma } from "../../config/db";
 import { workflowExecQueue } from "../../queues/workflowQueue";
 import { creditLedgerService, InsufficientCreditsError } from "../billing/creditLedger.service";
-import { getOrderedNodes, WorkflowGraphNode } from "./workflowGraph";
+import { buildGraph, descendants } from "./runExecutor.service";
 import { logger } from "../../config/logger";
 
 export class ServiceOverloadedError extends Error {
@@ -47,7 +47,7 @@ export interface ReplayWorkflowOptions {
   workflowId: string;
   runId: string;
   userId: string;
-  fromNodeId: string;
+  fromNodeId?: string;
   inputVariables?: Record<string, any>;
   requestId?: string;
 }
@@ -226,18 +226,23 @@ export const workflowLifecycleService = {
       throw new WorkflowNotFoundError("Original workflow run not found");
     }
 
-    const definition = workflow.definition as {
-      nodes?: { id: string; name: string; type: string }[];
-      edges?: { source: string; target: string }[];
-    };
-    const rawNodes = definition.nodes || [];
-    const edges = definition.edges || [];
-    const orderedNodes = getOrderedNodes(rawNodes, edges);
+    const graph = buildGraph(workflow.definition as any);
 
-    const targetNode = orderedNodes.find((n: WorkflowGraphNode) => n.id === fromNodeId);
-    if (!targetNode) {
-      throw new NodeNotFoundError(fromNodeId);
+    // Default: resume from the step that failed in the original run.
+    const startNodeId =
+      fromNodeId ??
+      graph.order.find((id) => originalRun.steps.some((s) => s.nodeId === id && s.status === "FAILED"));
+    if (!startNodeId) {
+      throw new NodeNotFoundError("(no failed step in the original run)");
     }
+    if (!graph.nodes.has(startNodeId)) {
+      throw new NodeNotFoundError(startNodeId);
+    }
+
+    // The start node and everything downstream of it run again; every other
+    // step keeps its original result.
+    const rerun = descendants(graph, startNodeId);
+    const original = new Map(originalRun.steps.map((s) => [s.nodeId, s]));
 
     // Create new WorkflowRun record in PENDING status
     const newRun = await prisma.workflowRun.create({
@@ -252,31 +257,32 @@ export const workflowLifecycleService = {
       },
     });
 
-    // Populate completed steps from original run
-    const completedStepMap = new Map(
-      originalRun.steps
-        .filter((s) => s.status === "COMPLETED")
-        .map((s) => [s.nodeId, s])
-    );
-
     const upstreamStepsToCreate = [];
-    for (const node of orderedNodes) {
-      if (node.id === fromNodeId) {
-        break;
-      }
-      const prevStep = completedStepMap.get(node.id);
-      if (prevStep) {
+    for (const nodeId of graph.order) {
+      const prev = original.get(nodeId);
+      if (rerun.has(nodeId) || !prev) continue;
+      if (prev.status === "COMPLETED" || prev.status === "CACHED") {
         upstreamStepsToCreate.push({
           runId: newRun.id,
-          nodeId: prevStep.nodeId,
-          nodeType: prevStep.nodeType,
-          status: "SKIPPED" as const,
-          inputJson: prevStep.inputJson as any,
-          outputJson: prevStep.outputJson as any,
-          attempt: 1,
+          nodeId,
+          nodeType: prev.nodeType,
+          status: "CACHED" as const,
+          inputJson: prev.inputJson as any,
+          outputJson: prev.outputJson as any,
+          outputText: prev.outputText,
+          idempotencyKey: `${newRun.id}:${nodeId}`,
+          attempt: 0,
           latencyMs: 0,
           promptTokens: 0,
           completionTokens: 0,
+          completedAt: new Date(),
+        });
+      } else if (prev.status === "SKIPPED") {
+        upstreamStepsToCreate.push({
+          runId: newRun.id,
+          nodeId,
+          nodeType: prev.nodeType,
+          status: "SKIPPED" as const,
           completedAt: new Date(),
         });
       }
@@ -304,7 +310,7 @@ export const workflowLifecycleService = {
         workflowId,
         runId: newRun.id,
         trigger: "REPLAY",
-        fromNodeId,
+        fromNodeId: startNodeId,
         inputVariables,
         userId,
         workspaceId: workflow.workspace_id,
@@ -316,7 +322,7 @@ export const workflowLifecycleService = {
     return {
       runId: newRun.id,
       status: "PENDING",
-      replayedFrom: fromNodeId,
+      replayedFrom: startNodeId,
       cachedStepsCount: upstreamStepsToCreate.length,
     };
   },

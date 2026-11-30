@@ -198,7 +198,7 @@ router.post(
 );
 
 /**
- * POST /api/workflows/:id/runs/:runId/replay — Step-level replay of a prior workflow run
+ * POST /api/workflows/:id/runs/:runId/replay — Re-run from a step (default: the failed one), reusing earlier outputs
  * Accepts { fromNodeId: string } in body.
  * Pre-populates upstream completed steps as SKIPPED so earlier work isn't re-executed or re-billed.
  */
@@ -211,11 +211,8 @@ router.post(
       const id = req.params.id as string;
       const runId = req.params.runId as string;
       const userId = (req as any).userId;
-      const { fromNodeId } = req.body;
-
-      if (!fromNodeId) {
-        return res.status(400).json({ message: "fromNodeId is required for step-level replay" });
-      }
+      // Optional: defaults to the step that failed in the original run.
+      const fromNodeId: string | undefined = req.body?.fromNodeId || undefined;
 
       const workflow = await prisma.workflow.findUnique({
         where: { id },

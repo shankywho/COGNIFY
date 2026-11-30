@@ -83,6 +83,25 @@ export function buildGraph(definition: { nodes?: WorkflowNode[]; edges?: GraphEd
   return { nodes, incoming, order };
 }
 
+/** The node itself plus every node reachable from it. */
+export function descendants(graph: WorkflowGraph, nodeId: string): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const [target, edges] of graph.incoming) {
+    for (const e of edges) children.set(e.source, [...(children.get(e.source) || []), target]);
+  }
+  const seen = new Set<string>([nodeId]);
+  const stack = [nodeId];
+  while (stack.length) {
+    for (const next of children.get(stack.pop()!) || []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        stack.push(next);
+      }
+    }
+  }
+  return seen;
+}
+
 /** Text handed to root nodes, derived from the trigger input. */
 export function runInputText(input: any): string {
   if (typeof input === "string") return input;
