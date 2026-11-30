@@ -17,8 +17,16 @@ interface PromptVersion {
   version: number;
   title: string;
   content: string;
+  model: string;
+  temperature: number;
   created_at: string;
   diff?: string;
+}
+
+interface PromptSummary {
+  id: string;
+  name: string;
+  latestVersion: number | null;
 }
 
 export const Prompts = () => {
@@ -29,6 +37,12 @@ export const Prompts = () => {
   // Editor states
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
+  const [editModel, setEditModel] = useState("default");
+  const [editTemperature, setEditTemperature] = useState(0.2);
+
+  // Named prompts; versions below belong to the selected one
+  const [promptList, setPromptList] = useState<PromptSummary[]>([]);
+  const [promptId, setPromptId] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -49,16 +63,47 @@ export const Prompts = () => {
     };
   }, []);
 
+  const selectVersion = (v: PromptVersion) => {
+    setSelectedPrompt(v);
+    setEditTitle(v.title);
+    setEditContent(v.content);
+    setEditModel(v.model);
+    setEditTemperature(v.temperature);
+  };
+
+  const q = () => (promptId ? `?promptId=${promptId}` : "");
+
+  const fetchPromptList = async () => {
+    if (!activeWorkspaceId) return;
+    try {
+      const res = await api.get(`/prompts/${activeWorkspaceId}/prompts`);
+      setPromptList(res.data);
+      if (res.data.length > 0 && !res.data.some((p: PromptSummary) => p.id === promptId)) setPromptId(res.data[0].id);
+    } catch (err) {
+      console.error("Failed to load prompts:", err);
+    }
+  };
+
+  const handleNewPrompt = async () => {
+    const name = window.prompt("Name for the new prompt");
+    if (!name?.trim() || !activeWorkspaceId) return;
+    try {
+      const res = await api.post(`/prompts/${activeWorkspaceId}/prompts`, { name });
+      await fetchPromptList();
+      setPromptId(res.data.id);
+    } catch (err: any) {
+      alert(err.response?.data?.message || "Failed to create prompt");
+    }
+  };
+
   const fetchPrompts = async () => {
     if (!activeWorkspaceId) return;
     try {
       setLoading(true);
-      const res = await api.get(`/prompts/${activeWorkspaceId}`);
+      const res = await api.get(`/prompts/${activeWorkspaceId}${q()}`);
       setPrompts(res.data);
       if (res.data.length > 0) {
-        setSelectedPrompt(res.data[0]);
-        setEditTitle(res.data[0].title);
-        setEditContent(res.data[0].content);
+        selectVersion(res.data[0]);
       } else {
         setSelectedPrompt(null);
         setEditTitle("");
@@ -72,10 +117,14 @@ export const Prompts = () => {
   };
 
   useEffect(() => {
-    fetchPrompts();
+    fetchPromptList();
     setCompareMode(false);
     setDiffText("");
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    fetchPrompts();
+  }, [activeWorkspaceId, promptId]);
 
   const handleSavePrompt = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,13 +134,17 @@ export const Prompts = () => {
       setSaving(true);
       const res = await api.post(`/prompts/${activeWorkspaceId}`, {
         title: editTitle,
-        content: editContent
+        content: editContent,
+        model: editModel,
+        temperature: editTemperature,
+        promptId: promptId || undefined,
       });
       alert(`Successfully saved Prompt version ${res.data.version}!`);
       fetchPrompts();
-    } catch (err) {
+      fetchPromptList();
+    } catch (err: any) {
       console.error("Failed to save prompt version:", err);
-      alert("Failed to save prompt version.");
+      alert(err.response?.data?.message || "Failed to save prompt version.");
     } finally {
       setSaving(false);
     }
@@ -104,7 +157,7 @@ export const Prompts = () => {
 
     try {
       setSaving(true);
-      const res = await api.post(`/prompts/${activeWorkspaceId}/rollback/${version}`);
+      const res = await api.post(`/prompts/${activeWorkspaceId}/rollback/${version}${q()}`);
       alert(`Rolled back! Created new version ${res.data.version}.`);
       fetchPrompts();
     } catch (err) {
@@ -119,7 +172,7 @@ export const Prompts = () => {
     if (versionA === "" || versionB === "" || !activeWorkspaceId) return;
     try {
       setDiffLoading(true);
-      const res = await api.get(`/prompts/${activeWorkspaceId}/diff/${versionA}/${versionB}`);
+      const res = await api.get(`/prompts/${activeWorkspaceId}/diff/${versionA}/${versionB}${q()}`);
       setDiffText(res.data.diff || "No differences found between versions.");
     } catch (err) {
       console.error("Failed to fetch diff:", err);
@@ -142,6 +195,23 @@ export const Prompts = () => {
             Define system personas, test prompts, run visual diff compare checks, and roll back version controls.
           </p>
         </div>
+        <div className="flex items-center gap-2">
+        <select
+          value={promptId}
+          onChange={(e) => setPromptId(e.target.value)}
+          className="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white"
+        >
+          {promptList.length === 0 && <option value="">Default prompt</option>}
+          {promptList.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}{p.latestVersion ? ` (v${p.latestVersion})` : ""}</option>
+          ))}
+        </select>
+        <button
+          onClick={handleNewPrompt}
+          className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold border bg-neutral-900 border-neutral-800 text-[var(--dash-muted2)] hover:text-white"
+        >
+          <Plus className="h-3.5 w-3.5" /> New prompt
+        </button>
         <button
           onClick={() => setCompareMode(!compareMode)}
           className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
@@ -153,6 +223,7 @@ export const Prompts = () => {
           <ArrowLeftRight className="h-3.5 w-3.5" />
           {compareMode ? "Editor Mode" : "Compare Versions"}
         </button>
+        </div>
       </div>
 
       {!activeWorkspaceId ? (
@@ -258,11 +329,7 @@ export const Prompts = () => {
                   return (
                     <div 
                       key={p.id}
-                      onClick={() => {
-                        setSelectedPrompt(p);
-                        setEditTitle(p.title);
-                        setEditContent(p.content);
-                      }}
+                      onClick={() => selectVersion(p)}
                       className={`p-3.5 rounded-xl border border-neutral-850 cursor-pointer flex flex-col gap-1 transition-all ${
                         isActive 
                           ? "bg-[rgba(241,116,99,0.08)] border-[rgba(241,116,99,0.3)]" 
@@ -271,6 +338,7 @@ export const Prompts = () => {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-white leading-none">v{p.version} - {p.title}</span>
+                        <span className="text-[9px] font-mono text-[var(--dash-muted)]">{p.model}</span>
                         <GitCommit className={`h-4 w-4 ${isActive ? "text-[#f17463]" : "text-[var(--dash-muted)]"}`} />
                       </div>
                       <span className="text-[9px] text-[var(--dash-muted)] mt-1">
@@ -316,8 +384,35 @@ export const Prompts = () => {
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold text-[var(--dash-muted2)] uppercase tracking-wider">Model</label>
+                  <input
+                    type="text"
+                    value={editModel}
+                    onChange={(e) => setEditModel(e.target.value)}
+                    placeholder="default | mock | groq:llama-3.3-70b-versatile | mesh:gpt-4o"
+                    className="bg-neutral-900 border border-neutral-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono outline-none focus:border-[#f17463]"
+                    disabled={saving}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold text-[var(--dash-muted2)] uppercase tracking-wider">Temperature</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={2}
+                    step={0.1}
+                    value={editTemperature}
+                    onChange={(e) => setEditTemperature(Number(e.target.value))}
+                    className="bg-neutral-900 border border-neutral-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono outline-none focus:border-[#f17463]"
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-[var(--dash-muted2)] uppercase tracking-wider">System Prompt Instructions</label>
+                <label className="text-[10px] font-bold text-[var(--dash-muted2)] uppercase tracking-wider">Prompt template ({"{{input}}"} is replaced by the input)</label>
                 <textarea
                   required
                   rows={8}

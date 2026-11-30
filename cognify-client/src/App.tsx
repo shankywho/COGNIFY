@@ -19,6 +19,7 @@ const SignUp = lazy(() => import("./pages/landingpage/SignUp"));
 const DashboardLayout = lazy(() => import("./pages/dashboard/DashboardLayout").then((m) => ({ default: m.DashboardLayout })));
 const AIChat = lazy(() => import("./pages/dashboard/AIChat").then((m) => ({ default: m.AIChat })));
 const Prompts = lazy(() => import("./pages/dashboard/Prompts").then((m) => ({ default: m.Prompts })));
+const Evals = lazy(() => import("./pages/dashboard/Evals"));
 const Integrations = lazy(() => import("./pages/dashboard/Integrations").then((m) => ({ default: m.Integrations })));
 const Memory = lazy(() => import("./pages/dashboard/Memory").then((m) => ({ default: m.Memory })));
 const Files = lazy(() => import("./pages/dashboard/Files").then((m) => ({ default: m.Files })));
@@ -96,6 +97,7 @@ function App() {
                 <Route path="agents" element={<AIChat />} />
                 <Route path="analytics" element={<AIChat />} />
                 <Route path="prompts" element={<Prompts />} />
+                <Route path="evals" element={<Evals />} />
                 <Route path="integrations" element={<Integrations />} />
                 <Route path="memory" element={<Memory />} />
                 <Route path="files" element={<Files />} />

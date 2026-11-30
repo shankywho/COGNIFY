@@ -326,6 +326,28 @@ export const Workflows = () => {
   // Scoping workspaces
   const [workspaces, setWorkspaces] = useState<any[]>([]);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>("");
+  // Prompt versions an AI node can pin: [{ id, label }]
+  const [pinnableVersions, setPinnableVersions] = useState<{ id: string; label: string }[]>([]);
+
+  useEffect(() => {
+    if (!selectedWorkspaceId) return;
+    (async () => {
+      try {
+        const prompts = (await api.get(`/prompts/${selectedWorkspaceId}/prompts`)).data as { id: string; name: string }[];
+        const lists = await Promise.all(
+          prompts.map(async (p) =>
+            ((await api.get(`/prompts/${selectedWorkspaceId}?promptId=${p.id}`)).data as any[]).map((v) => ({
+              id: v.id,
+              label: `${p.name} v${v.version} · ${v.model}`,
+            }))
+          )
+        );
+        setPinnableVersions(lists.flat());
+      } catch {
+        setPinnableVersions([]);
+      }
+    })();
+  }, [selectedWorkspaceId]);
 
   // Workflows states
   const [workflows, setWorkflows] = useState<any[]>([]);
@@ -1484,6 +1506,21 @@ export const Workflows = () => {
                         <option value="business">Business Strategy Agent</option>
                         <option value="analytics">Metrics Analytics Agent</option>
                       </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[10px] text-[var(--dash-muted2)] font-bold uppercase">Prompt version</label>
+                      <select
+                        value={selectedNode.data.promptVersionId || ""}
+                        onChange={(e) => updateSelectedNodeData({ promptVersionId: e.target.value || undefined })}
+                        className="bg-[var(--dash-hover)] border border-[var(--dash-border)] rounded-xl px-3 py-2 text-xs text-[var(--dash-text)] outline-none cursor-pointer"
+                      >
+                        <option value="">None (use the prompt below)</option>
+                        {pinnableVersions.map((v) => (
+                          <option key={v.id} value={v.id}>{v.label}</option>
+                        ))}
+                      </select>
+                      <span className="text-[8.5px] text-[var(--dash-muted2)]">A pinned version supplies the template, model and temperature it was evaluated with.</span>
                     </div>
 
                     <div className="flex flex-col gap-1.5">

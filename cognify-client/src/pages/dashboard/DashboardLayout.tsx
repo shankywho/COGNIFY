@@ -26,6 +26,8 @@ import {
   Trash2,
   Zap,
   Check,
+  GitBranch,
+  FlaskConical,
 } from "lucide-react";
 import { api } from "../../utils/api";
 import { CognifyIcon } from "@/components/logo";
@@ -181,6 +183,9 @@ export const DashboardLayout = () => {
   });
 
   const navigationItems = [
+    { name: "Workflows", path: "/dashboard/workflows", icon: GitBranch },
+    { name: "Prompts", path: "/dashboard/prompts", icon: Terminal },
+    { name: "Evals", path: "/dashboard/evals", icon: FlaskConical },
     { name: "AI Chat", path: "/dashboard/chat", icon: MessageSquare },
     { name: "Workspaces", path: "/dashboard/workspaces", icon: Layers },
     { name: "Agents", path: "/dashboard/agents", icon: Bot },
