@@ -44,15 +44,15 @@ Cognify is organized with an **Exposed Top-Level Architecture** so that every co
 ### 1. Clone & Install Dependencies
 From the repository root:
 ```bash
-git clone https://github.com/cognify-ai/cognify.git
-cd cognify
+git clone https://github.com/shankywho/COGNIFY.git
+cd COGNIFY
 npm install
 ```
 
 ### 2. Start Supporting Services
 Start PostgreSQL and Redis in the background:
 ```bash
-npm run docker:up
+docker compose up -d postgres redis
 ```
 
 ### 3. Configure Environment Variables
@@ -63,10 +63,10 @@ cp .env.example cognify-server/.env
 Ensure your database connection string and secret keys are set.
 
 ### 4. Database Setup
-Generate the Prisma client and push database schemas:
+Generate the Prisma client and apply migrations (this also creates the pgvector indexes):
 ```bash
 npm run db:generate
-npm run db:push
+npm run db:migrate
 npm run db:seed
 ```
 

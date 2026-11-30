@@ -18,6 +18,7 @@
     "test": "npm run test --workspace=cognify-server",
     "db:generate": "npm run db:generate --workspace=cognify-server",
     "db:push": "npm run db:push --workspace=cognify-server",
+    "db:migrate": "npm run db:migrate --workspace=cognify-server",
     "db:seed": "npm run db:seed --workspace=cognify-server",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down"

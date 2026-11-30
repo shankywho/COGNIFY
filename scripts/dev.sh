@@ -15,6 +15,9 @@ fi
 echo "🔄 Generating Prisma Client..."
 npm run db:generate
 
+echo "🗄️  Applying database migrations..."
+npm run db:migrate
+
 # Start both client and server
 echo "✨ Launching web and server development processes..."
 npm run dev

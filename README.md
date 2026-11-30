@@ -173,9 +173,9 @@ cognify/
 │   └── seed.ts                # Database seeding script for development
 │
 ├── docker/                    # Container Orchestration
-│   ├── docker-compose.yml     # Multi-container stack (Postgres, Redis, Server, Web)
-│   ├── Dockerfile.server      # Multi-stage backend container definition
-│   └── Dockerfile.web         # Nginx-based frontend container definition
+│   ├── Dockerfile.server      # API/worker image (build + runtime stages)
+│   ├── Dockerfile.web         # Vite build served by nginx
+│   └── nginx.conf             # SPA fallback for client-side routes
 │
 ├── docs/                      # Technical Documentation & Diagrams
 │   ├── adr/                   # Architecture Decision Records (ADRs 001-003)
@@ -186,13 +186,12 @@ cognify/
 │
 ├── scripts/                   # Developer Automation Scripts
 │   ├── dev.sh                 # Environment initialization and dev launcher
-│   ├── deploy.sh              # Zero-downtime production deployment script
 │   └── loadtest.js            # k6 concurrency & backpressure load test suite
 │
 ├── .editorconfig              # Uniform code formatting rules
 ├── .env.example               # Full-stack environment variable reference
 ├── CONTRIBUTING.md            # Contributor guidelines and PR standards
-├── docker-compose.yml         # Root Docker Compose configuration
+├── docker-compose.yml         # Full local stack: pgvector, Redis, migrate+seed, API, worker, web
 ├── package.json               # Root monorepo workspace configuration
 └── render.yaml                # Render cloud deployment blueprint
 ```
@@ -219,52 +218,48 @@ cognify/
 
 ## Quickstart
 
-### Prerequisites
-* **Node.js**: `v18+` or `v20+`
-* **Docker & Docker Compose**: (Recommended for running PostgreSQL & Redis)
-* **npm**: `v9+`
+### Option A: Full stack in Docker (recommended)
 
-### 1. One-Command Setup
-Clone the repository and install all dependencies across workspaces:
+Requires Docker with Compose v2. From a clean clone:
+
 ```bash
 git clone https://github.com/shankywho/COGNIFY.git
-cd cognify
+cd COGNIFY
+docker compose up --build
+```
+
+Compose starts Postgres (`pgvector/pgvector:pg16`) and Redis, then a one-shot `migrate` service runs `prisma migrate deploy` (which creates the `vector` extension and the HNSW/GIN indexes) and seeds a demo workspace. The API and worker start only after `migrate` exits successfully.
+
+| Service | URL |
+| :--- | :--- |
+| Web | `http://localhost:5173` |
+| API | `http://localhost:3000/api` |
+
+Log in with the seeded demo account: `demo@cognify.ai` / `Demo1234!`. The workspace "Primary Operations" contains three sample workflows and one completed sample run.
+
+LLM nodes call Groq. Without a key, runs are dispatched and executed by the worker but fail at the first LLM step with `401 Invalid API Key`. To run them for real:
+
+```bash
+GROQ_API_KEY=gsk_... docker compose up --build
+```
+
+If ports 5432, 6379, 3000 or 5173 are taken, override them: `POSTGRES_PORT`, `REDIS_PORT`, `API_PORT`, `WEB_PORT` (for example `API_PORT=3300 WEB_PORT=5273 docker compose up --build`). If you change `WEB_PORT`, also set `CLIENT_URL` in `docker-compose.yml` so CORS allows the new origin.
+
+Stop with `docker compose down` (keeps data) or `docker compose down -v` (deletes the database volume).
+
+### Option B: Run the app on the host, backing services in Docker
+
+Requires Node.js 20 and npm 10.
+
+```bash
 npm install
+cp .env.example cognify-server/.env      # set GROQ_API_KEY if you want LLM steps to succeed
+docker compose up -d postgres redis
+npm run db:generate && npm run db:migrate && npm run db:seed
+npm run dev                               # web on :5173, API + worker on :3000
 ```
 
-### 2. Launch Local Backing Services
-Start PostgreSQL and Redis in the background:
-```bash
-npm run docker:up
-```
-
-### 3. Environment Setup
-Copy the sample environment file to `cognify-server/.env`:
-```bash
-cp .env.example cognify-server/.env
-```
-Update your database URL and provider API keys in `cognify-server/.env`.
-
-### 4. Database Schema & Seeding
-Initialize the PostgreSQL schema and populate demo workspaces:
-```bash
-npm run db:generate
-npm run db:push
-npm run db:seed
-```
-
-### 5. Start Development
-Run both the frontend web app and backend server concurrently:
-```bash
-npm run dev
-```
-
-| Service | URL | Description |
-| :--- | :--- | :--- |
-| **Frontend Web** | `http://localhost:5173` | Interactive SaaS cockpit & landing pages |
-| **Backend API** | `http://localhost:3000` | REST API, SSE streams, and WebSocket server |
-| **PostgreSQL** | `localhost:5432` | Primary database (`user: postgres`, `password: password`) |
-| **Redis** | `localhost:6379` | Queue broker for BullMQ |
+Use `npm run db:migrate` (`prisma migrate deploy`), not `db:push`: the pgvector indexes live in a SQL migration that `db push` does not apply.
 
 ---
 
@@ -292,39 +287,9 @@ Staff-level design justifications and trade-off analyses are preserved in [docs/
 
 ---
 
-## Docker Deployment
-
-To spin up the entire application stack (PostgreSQL, Redis, Backend, and Web) inside Docker containers:
-
-```bash
-docker compose up -d
-```
-
-To tear down containers and persist volumes:
-```bash
-docker compose down
-```
-
----
-
 ## Production Deployment
 
-For virtual machine and bare-metal instances, Cognify includes automated zero-downtime clustering via PM2:
-
-```bash
-chmod +x scripts/deploy.sh
-./scripts/deploy.sh
-```
-
-The script coordinates git pulls, database migrations, package compiling, and executes a zero-downtime reload:
-```bash
-git pull origin main
-npm install
-npm run db:generate
-npx prisma migrate deploy --schema=cognify-server/prisma/schema.prisma
-npm run build
-pm2 reload cognify-server/ecosystem.config.js --env production
-```
+The API and worker are the same image (`docker/Dockerfile.server`, target `runtime`), started with `SERVICE_ROLE=api` or `SERVICE_ROLE=worker`. Before starting a new release, run `npx prisma migrate deploy` against the production database.
 
 ### Database Vector & Full-Text Indexes
 
