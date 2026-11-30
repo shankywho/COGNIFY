@@ -1,0 +1,29 @@
+# Benchmark overrides. Use with the root compose file:
+#   docker compose -f docker-compose.yml -f benchmarks/docker-compose.bench.yml up -d --build --scale worker=N
+# The LLM is the offline mock with a fixed delay per call, so results are
+# repeatable and cost nothing. Rate limits are raised so the load generator
+# measures the engine, not the limiter.
+x-bench-env: &bench-env
+  LLM_PROVIDER: mock
+  MOCK_LLM_LATENCY_MS: ${MOCK_LLM_LATENCY_MS:-200}
+  TRIGGER_RATE_LIMIT_PER_MIN: "1000000"
+  WORKSPACE_RATE_LIMIT_PER_MIN: "1000000"
+  MAX_QUEUE_DEPTH: "1000000"
+  WORKFLOW_WORKER_CONCURRENCY: ${WORKFLOW_WORKER_CONCURRENCY:-5}
+
+services:
+  server:
+    environment:
+      <<: *bench-env
+  worker:
+    environment:
+      <<: *bench-env
+  # Receives the benchmark workflow's HTTP step and counts deliveries per
+  # Idempotency-Key, so the chaos test can see duplicate side effects.
+  sink:
+    image: node:20-alpine
+    command: ["node", "/sink/sink.js"]
+    volumes:
+      - ./sink.js:/sink/sink.js:ro
+    ports:
+      - "${SINK_PORT:-8099}:8099"

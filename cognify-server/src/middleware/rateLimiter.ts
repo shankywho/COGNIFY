@@ -163,16 +163,17 @@ export const publicLimiter = createRateLimiter({
 // Workspace Read Limiter (Workspace-scoped, generous for dashboard reads: 1200 req/min)
 export const workspaceReadLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: 1200,
+  max: Number(process.env.WORKSPACE_RATE_LIMIT_PER_MIN || 1200),
   keyPrefix: "rl:ws:read",
   name: "WorkspaceReadLimiter",
   keyGenerator: (req) => getWorkspaceScope(req),
 });
 
-// Workflow Trigger Limiter (Workspace-scoped, strict for expensive LLM triggers: 30 req/min)
+// Workflow Trigger Limiter (Workspace-scoped, strict for expensive LLM triggers: 30 req/min).
+// TRIGGER_RATE_LIMIT_PER_MIN raises it for load benchmarks.
 export const workflowTriggerLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: 30,
+  max: Number(process.env.TRIGGER_RATE_LIMIT_PER_MIN || 30),
   keyPrefix: "rl:ws:trigger",
   name: "WorkflowTriggerLimiter",
   keyGenerator: (req) => getWorkspaceScope(req),
