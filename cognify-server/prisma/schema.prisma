@@ -260,6 +260,7 @@ model Workflow {
 enum WorkflowRunStatus {
   PENDING
   RUNNING
+  WAITING
   COMPLETED
   FAILED
   CANCELLED
@@ -275,6 +276,7 @@ model WorkflowRun {
   triggeredBy    User?             @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
   status         WorkflowRunStatus @default(PENDING)
   idempotencyKey String?           @map("idempotency_key")
+  input          Json?             // trigger input, kept so a resumed run can rebuild root inputs
   startedAt      DateTime?         @map("started_at")
   completedAt    DateTime?         @map("completed_at")
   totalTokens    Int?              @map("total_tokens")
@@ -289,6 +291,7 @@ model WorkflowRun {
 
   steps          RunStep[]
   ledgers        CreditLedger[]
+  sideEffects    SideEffect[]
 
   @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, createdAt])
@@ -301,7 +304,10 @@ enum RunStepStatus {
   RUNNING
   COMPLETED
   FAILED
-  SKIPPED
+  SKIPPED          // branch not taken
+  CACHED           // output reused from an earlier run by replay
+  WAITING_APPROVAL
+  CANCELLED
 }
 
 model RunStep {
@@ -313,6 +319,8 @@ model RunStep {
   status           RunStepStatus @default(PENDING)
   inputJson        Json?         @map("input_json")
   outputJson       Json?         @map("output_json")
+  outputText       String?       @map("output_text")
+  idempotencyKey   String?       @unique @map("idempotency_key")
   attempt          Int           @default(1)
   latencyMs        Int?          @map("latency_ms")
   promptTokens     Int?          @map("prompt_tokens")
@@ -322,9 +330,22 @@ model RunStep {
   completedAt      DateTime?     @map("completed_at")
   createdAt        DateTime      @default(now()) @map("created_at")
 
-  @@index([runId, nodeId])
+  @@unique([runId, nodeId])
   @@index([runId, status])
   @@map("run_steps")
+}
+
+/// At-most-once guard for steps with external side effects (Slack, Notion, HTTP).
+model SideEffect {
+  id        String      @id @default(uuid())
+  key       String      @unique
+  runId     String      @map("run_id")
+  run       WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  nodeId    String      @map("node_id")
+  result    Json?
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@map("side_effects")
 }
 
 enum LedgerType {
