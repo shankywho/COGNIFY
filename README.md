@@ -105,31 +105,39 @@ flowchart TD
 * **Human approval**: an `approval` node pauses the run (`WAITING`) until someone approves or rejects it.
 * **Queues & DLQ**: separate `workflow-exec` and `doc-ingest` queues; jobs that fail on infrastructure errors are retried 3 times with exponential backoff, then moved to a dead-letter queue.
 
-### 3. Hybrid pgvector + tsvector RAG with SQL Tenant Isolation
+### 3. Prompt Versions & Evals
+* **Prompt versions**: named prompts with numbered versions; each version stores its template, model (`default`, `mock`, `groq:<model>`, `mesh:<model>`) and temperature. AI workflow nodes can pin a version.
+* **Eval datasets**: per-workspace cases with an input plus an expected output and/or rubric criteria (JSON import in the UI).
+* **Eval runs**: a version against a dataset, scored by exact match, LLM-as-judge (pass at ≥ 0.7) or rubric (pass = all criteria met). Each case records output, score, latency, tokens and cost; runs record mean score, pass rate, p50/p95 latency, tokens and cost. Runs execute on their own BullMQ queue and resume missing cases after a retry.
+* **Comparison**: two runs on the same dataset side by side, with a word diff of outputs and a filter for cases whose pass/fail changed.
+* **Honest numbers**: token counts come from the provider's usage data; costs use per-model list prices (`cognify-server/src/utils/cost.ts`) and are left out for unpriced models. On the offline mock, token counts are marked as estimates and the LLM judge does not score.
+* **TODO**: no real-model eval results are published yet. They need a `GROQ_API_KEY` or `MESH_API_KEY` run.
+
+### 4. Hybrid pgvector + tsvector RAG with SQL Tenant Isolation
 * **Unified PostgreSQL Storage**: 1536-dimensional vector embeddings co-located in the primary database—eliminating dual-write synchronization drift and external vector DB costs.
 * **Reciprocal Rank Fusion (RRF)**: Merges dense cosine similarity (`pgvector` `<=>`) with sparse lexical full-text search (`tsvector` + `plainto_tsquery`) using $k=60$.
 * **SQL-Enforced Multi-Tenancy**: Strict `WHERE workspace_id = $workspaceId` boundary enforced at the SQL planner level, preventing cross-workspace leakage.
 * **Prompt-Injection Boundary**: Sanitizes untrusted document chunks, strips spoofed XML tags, and enforces non-override system grounding directives.
 
-### 4. AES-256-GCM Integration Vault
+### 5. AES-256-GCM Integration Vault
 * **Authenticated Encryption**: Secures third-party API tokens and secrets (Slack, Notion, S3) using AES-256-GCM with unique 12-byte random IVs per call.
 * **Tamper Detection**: Validates ciphertext integrity via 128-bit authentication tags, rejecting corrupted payloads before decryption.
 * **Safe Client Masking**: Displays masked hints (`••••••••abcd`) in client UIs without leaking secrets.
 
-### 5. Append-Only Credit Ledger & Webhook Idempotency
+### 6. Append-Only Credit Ledger & Webhook Idempotency
 * **O(1) Atomic Balance Updates**: Eliminates $O(N)$ table scans with atomic conditional balance updates (`UPDATE workspaces SET credit_balance = credit_balance - $amount WHERE id = $1 AND credit_balance >= $amount RETURNING credit_balance`) paired with an immutable append-only `CreditLedger` audit trail.
 * **Mathematical Drift-Free Accounting**: Derives balances immutably while maintaining audit integrity across hold reservations, commits, and refunds.
 * **P2002 Webhook Deduplication**: Ingests Stripe and Razorpay webhooks with PostgreSQL unique constraint deduplication, safely ignoring gateway retries (`deduplicated: true`).
 * **Constant-Time Verification**: Verifies payment gateway signatures using `crypto.timingSafeEqual` to thwart timing attacks.
 
-### 6. Production Operations & Redis Lua Rate Limiting
+### 7. Production Operations & Redis Lua Rate Limiting
 * **Atomic Redis Lua Rate Limiter**: High-throughput sliding-window log rate limiting executed atomically in Redis via Lua (`ZREMRANGEBYSCORE` + `ZCARD` + `ZADD`) to prevent cluster race conditions.
 * **Horizontal Scaling & Process Role Splitting**: Decouples API instances from background workers via `SERVICE_ROLE=api|worker|all` and scales multi-pod Socket.io fan-out via `@socket.io/redis-adapter`.
 * **Queue-Depth Backpressure & Load Shedding**: Sheds burst workflow requests with HTTP 503 and `Retry-After: 30` when BullMQ queue depth exceeds `MAX_QUEUE_DEPTH`.
 * **LLM Circuit Breaker & Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` with timeouts, failing over from Mesh to Groq. Prompt versions and evals can pin one provider and model (`groq:<model>`, `mesh:<model>`), which never falls back. With no keys, an offline deterministic mock is used.
 * **PM2 Zero-Downtime Clustering**: Smooth cluster reloads scaling backend instances across all available CPU cores.
 * **Observability & Error Tracking**: Sentry SDK integration capturing middleware exceptions, accompanied by Winston structured logs.
-* **Test suites**: 44 unit tests (`npm test`) and 33 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
+* **Test suites**: 57 unit tests (`npm test`) and 48 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
 
 ---
 

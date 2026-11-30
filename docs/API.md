@@ -30,6 +30,22 @@ The Cognify server exposes a REST API, Server-Sent Events (SSE) streaming, and r
 ### Realtime Streaming (`/api/stream`)
 * `GET /api/stream?message=...&workspace_id=...` — Server-Sent Events (SSE) endpoint providing streaming LLM tokens.
 
+### Prompts (`/api/prompts`)
+* `GET /api/prompts/:workspaceId/prompts` — Named prompts with their latest version.
+* `POST /api/prompts/:workspaceId/prompts` — Create a prompt. Body: `{ name, description? }`.
+* `GET /api/prompts/:workspaceId?promptId=` — Versions of a prompt (default: the workspace's "Default prompt").
+* `POST /api/prompts/:workspaceId` — New version. Body: `{ title, content, model?, temperature?, promptId? }`; `model` is `default`, `mock`, `groq:<model>` or `mesh:<model>`.
+* `GET /api/prompts/:workspaceId/diff/:versionA/:versionB?promptId=` — Unified diff between two versions.
+* `POST /api/prompts/:workspaceId/rollback/:version?promptId=` — Copy an old version as a new one.
+
+### Evals (`/api/evals`)
+* `GET|POST /api/evals/:workspaceId/datasets` — List or create datasets. Create body: `{ name, description?, cases?: [{ input, expected?, criteria? }] }`.
+* `GET /api/evals/:workspaceId/datasets/:datasetId` — Dataset with cases.
+* `POST /api/evals/:workspaceId/datasets/:datasetId/cases` — Append cases. `DELETE .../cases/:caseId` removes one.
+* `POST /api/evals/:workspaceId/runs` — Start a run. Body: `{ datasetId, promptVersionId, scorer: "exact_match" | "llm_judge" | "rubric", judgeModel? }`. Charges 1 credit per case (2 with a judge); `402` when out of credits.
+* `GET /api/evals/:workspaceId/runs?datasetId=` — Runs with summary metrics. `GET .../runs/:runId` adds per-case results.
+* `GET /api/evals/:workspaceId/compare?a=<runId>&b=<runId>` — Two runs on the same dataset, per case side by side.
+
 ### Workflows (`/api/workflows`)
 * `GET /api/workflows` — List workflows for a workspace.
 * `POST /api/workflows` — Create or update a workflow definition (nodes and edges).
