@@ -297,12 +297,21 @@ export const workflowLifecycleService = {
     // Reserve discounted credits for replay
     const REPLAY_RESERVED_CREDITS = 50;
     const replayReserveRef = `reserve-replay-${newRun.id}`;
-    await creditLedgerService.reserveCredits(
-      workflow.workspace_id,
-      newRun.id,
-      REPLAY_RESERVED_CREDITS,
-      replayReserveRef
-    );
+    try {
+      await creditLedgerService.reserveCredits(
+        workflow.workspace_id,
+        newRun.id,
+        REPLAY_RESERVED_CREDITS,
+        replayReserveRef
+      );
+    } catch (reserveErr: any) {
+      // Otherwise the run would sit in PENDING forever with no job to run it.
+      await prisma.workflowRun.update({
+        where: { id: newRun.id },
+        data: { status: "FAILED", error: reserveErr.message, completedAt: new Date() },
+      });
+      throw reserveErr;
+    }
 
     await workflowExecQueue.add(
       "run-workflow",

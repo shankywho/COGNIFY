@@ -57,4 +57,22 @@ describe("replay from the failed step", () => {
     );
     await workflowExecQueue.obliterate({ force: true });
   });
+
+  // Regression: when the replay's credit reservation failed (402), the new
+  // run stayed PENDING forever with no job enqueued.
+  test("a replay that cannot reserve credits is marked FAILED, not left PENDING", async () => {
+    const fx = await createFixture(flow, 140);
+    const first = await createRun(fx);
+    probe.failWhen("format", () => new Error("formatter crashed"));
+    await runExecutor.execute({ runId: first.id }); // refund brings the balance back to 140
+    await prisma.workspace.update({ where: { id: fx.workspace.id }, data: { creditBalance: 10 } });
+
+    await assert.rejects(
+      workflowLifecycleService.replay({ workflowId: fx.workflow.id, runId: first.id, userId: fx.user.id }),
+      (err: any) => err.statusCode === 402 || err.name === "InsufficientCreditsError"
+    );
+    const replays = await prisma.workflowRun.findMany({ where: { workflowId: fx.workflow.id, trigger: "REPLAY" } });
+    assert.equal(replays.length, 1);
+    assert.equal(replays[0].status, "FAILED");
+  });
 });
