@@ -37,8 +37,11 @@ The Cognify server exposes a REST API, Server-Sent Events (SSE) streaming, and r
   * Headers: `Idempotency-Key: <unique-key>` (optional, returns cached run on duplicates)
   * Backpressure: Returns `503 Service Unavailable` with `Retry-After: 30` when queue depth exceeds `MAX_QUEUE_DEPTH`.
   * Credits: Atomically reserves 100 credits from workspace balance before enqueuing.
-* `GET /api/workflows/:id/runs` — Fetch execution run history and step logs.
-* `POST /api/workflows/:id/runs/:runId/retry` — Retry a failed run starting from a specific node, skipping upstream completed steps.
+* `GET /api/workflows/:id/runs` — Fetch execution run history with steps.
+* `GET /api/workflows/:id/runs/:runId` — One run with its steps.
+* `POST /api/workflows/:id/runs/:runId/replay` — New run from `fromNodeId` (optional; default: the failed step). Other steps are reused as `CACHED`.
+* `POST /api/workflows/:id/runs/:runId/cancel` — Cancel a pending, running or waiting run; refunds the reservation.
+* `POST /api/workflows/:id/runs/:runId/steps/:nodeId/approve` / `.../reject` — Decide a waiting approval step. Body: `{ comment?: string }`.
 
 ### Integrations & Vault (`/api/integrations`)
 * `GET /api/integrations/credentials/:workspaceId` — List masked credentials (never exposes plain secrets).

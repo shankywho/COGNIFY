@@ -14,7 +14,8 @@ Workflows are modeled as directed acyclic graphs (DAGs) defined by **Nodes** and
   * Chat event
 
 * **Deterministic Nodes**:
-  * **Condition Node**: Evaluates logical operators (`contains`, `equals`, `gt`, `lt`) against step inputs.
+  * **Condition Node**: Evaluates `contains`, `equals`, `not_equals`, `exists`, `gt`, `lt` against its input. Outgoing edges carry a branch (`sourceHandle`, `data.branch` or `label`: `true`/`false`; unlabeled = `true`). Only the matching branch runs; the other is `SKIPPED`. The input is passed through unchanged.
+  * **Approval Node** (`approval`): pauses the run until a user approves (input passed through) or rejects (run fails).
   * **Transform Node**: Variable interpolation, template substitution, JSON parsing, and string case transformation.
   * **HTTP Node**: Arbitrary external HTTP requests with timeout enforcement and JSON body interpolation.
 
@@ -38,7 +39,7 @@ flowchart LR
     Trigger["Trigger Event (API / User)"]
     Queue["BullMQ Queue (workflow-exec)"]
     Worker["Workflow Worker (workflow.worker.ts)"]
-    Graph["Topological Sorter (workflowGraph.ts)"]
+    Graph["Run Executor (runExecutor.service.ts)"]
     StepExecutor["Step Executor (stepExecutor.service.ts)"]
     DB[("PostgreSQL (WorkflowRun & RunStep)")]
 
@@ -49,7 +50,10 @@ flowchart LR
     StepExecutor --> DB
 ```
 
-1. **Topological Ordering**: The execution order of nodes is resolved using Kahn's topological sort algorithm (`WorkflowGraph.topologicalSort`), guaranteeing parents run before children regardless of canvas array ordering.
-2. **Step-Level Replay**: In-progress runs persist granular `RunStep` records (`PENDING -> RUNNING -> COMPLETED | SKIPPED | FAILED`). When a run is retried from a failed node, upstream completed steps are marked `SKIPPED` and their cached outputs are reused without re-invoking LLM providers.
-3. **Realtime Telemetry**: During execution, the worker pushes node status events (`step_start`, `step_complete`, `step_failed`) to Redis Pub/Sub, which fans out to connected clients in the `run:<runId>` Socket.io room with monotonic sequence numbers.
-4. **Failure & Dead-Letter Handling**: Exceptions mark the current step and workflow run as `FAILED`. Failed jobs are retried up to 3 times before being moved to the dead-letter queue (`workflowDlq.ts`).
+1. **Graph execution** (`runExecutor.service.ts`): the definition is validated (unknown edge endpoints and cycles fail the run). Nodes run when all parents are finished; independent branches run in parallel. A node with several active parents gets a JSON object keyed by parent id.
+2. **Durable state**: each step is one `run_steps` row (unique per run and node). The worker holds no run state, so a BullMQ retry or a stalled job picked up after a crash calls the executor again and it continues after the last finished step. A step that was in flight when a worker died runs again as the next attempt.
+3. **Step statuses**: `RUNNING -> COMPLETED | FAILED`, plus `SKIPPED` (branch not taken), `CACHED` (output reused by replay), `WAITING_APPROVAL` and `CANCELLED`. Run statuses: `PENDING`, `RUNNING`, `WAITING`, `COMPLETED`, `FAILED`, `CANCELLED`.
+4. **Retries and timeouts**: node `config.retry = { maxAttempts, backoffMs, backoff: "exponential" | "fixed" }` and `config.timeoutMs`. Defaults: 3 attempts for `ai`/`http`/`action`, 1 otherwise; timeouts 60s (`ai`), 30s (`http`/`action`), 10s otherwise. A step error after the last attempt fails the run and refunds the credit reservation. Infrastructure errors (database, Redis) instead fail the job so BullMQ retries it (3 attempts), then the dead-letter queue.
+5. **Side effects**: the step key `runId:nodeId` is sent as `Idempotency-Key` on HTTP nodes (at-least-once, receiver deduplicates). Slack/Notion/Sheets actions record a `side_effects` row before sending and the result after: a retry reuses the result, and if a worker died mid-send the step fails instead of sending twice.
+6. **Replay**: `POST /api/workflows/:id/runs/:runId/replay` (`fromNodeId` optional, default: the failed step) creates a new run. The start node and its descendants run; other steps are copied as `CACHED`.
+7. **Realtime telemetry**: `run:started`, `step:started`, `step:completed`, `step:failed` (status `RETRYING` between attempts), `step:waiting`, `run:waiting`, `run:completed`, `run:failed`, `run:cancelled` go through Redis Pub/Sub to the `run:<runId>` Socket.io room with monotonic sequence numbers.

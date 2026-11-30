@@ -54,7 +54,7 @@ flowchart TD
 
 ### Positive
 - **Deterministic Latency Isolation**: Document uploads can no longer saturate or degrade execution speeds of critical user workflows.
-- **Cost Reduction on Retries**: Step replay slashes token expenditure by over 75% on transient network failures during long multi-step pipelines.
+- **Cost Reduction on Retries**: Replay copies finished steps as `CACHED`, so their LLM calls are neither repeated nor billed. The saving depends on where the failure is; it has not been benchmarked yet (Phase 4).
 - **Full Operational Auditability**: Step latencies, token counts, and input/output JSON blobs are immutably preserved per node attempt in `run_steps`.
 
 ### Negative & Mitigations

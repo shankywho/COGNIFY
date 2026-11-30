@@ -96,10 +96,14 @@ flowchart TD
 * **Live Execution Telemetry**: Real-time node overlays via Socket.io streaming, per-node latencies ($ms$), execution status badges, and step-level input/output inspection.
 * **Prebuilt Seeded Workflows**: Out-of-the-box "golden" workflows for Support Ticket Triage, Grounded RAG Research Pipeline, and Automated Code PR Reviewer with 10,000 seeded credits.
 
-### 2. Isolated BullMQ Queues & Step-Level Replay
-* **Dedicated Execution Pools**: Dedicated `workflow-exec` (concurrency: 5) and `doc-ingest` (concurrency: 2) queues to eliminate head-of-line blocking between fast workflows and heavy document processing.
-* **Dead-Letter Handling (DLQ)**: Configured with 3 retry attempts, exponential backoff, and failure retention in Redis for post-mortem analysis.
-* **Step-Level Replay Cache**: Granular `RunStep` state machine (`PENDING -> RUNNING -> COMPLETED | SKIPPED`). Retrying failed runs bypasses upstream LLM nodes, saving over 75% in redundant token costs.
+### 2. Durable Execution Engine
+* **Crash recovery**: run and step state live in Postgres (`run_steps`, one row per run and node). If a worker dies mid-run, BullMQ's stalled-job check hands the run to another worker, which resumes after the last finished step. Finished steps never run again. `tests/integration/workerCrash.test.ts` SIGKILLs a real worker process mid-step to prove it.
+* **Idempotency keys**: every step execution has a key (`runId:nodeId`) that survives retries. HTTP nodes send it as `Idempotency-Key`; Slack/Notion/Sheets actions are guarded at most once per step (`side_effects` table).
+* **Retries, timeouts, cancellation**: per-node `retry` (max attempts, backoff) and `timeoutMs`; `POST .../runs/:runId/cancel`.
+* **Replay from the failed step**: `POST .../runs/:runId/replay` re-runs the failed step and its descendants; other steps are copied as `CACHED` and are neither executed nor billed again.
+* **Branching**: condition nodes route to their `true`/`false` edges (the other branch is `SKIPPED`); parallel branches run concurrently and joins wait for all parents.
+* **Human approval**: an `approval` node pauses the run (`WAITING`) until someone approves or rejects it.
+* **Queues & DLQ**: separate `workflow-exec` and `doc-ingest` queues; jobs that fail on infrastructure errors are retried 3 times with exponential backoff, then moved to a dead-letter queue.
 
 ### 3. Hybrid pgvector + tsvector RAG with SQL Tenant Isolation
 * **Unified PostgreSQL Storage**: 1536-dimensional vector embeddings co-located in the primary database—eliminating dual-write synchronization drift and external vector DB costs.
@@ -125,7 +129,7 @@ flowchart TD
 * **LLM Circuit Breaker & Automatic Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` preventing hung sockets with automatic failover across Groq, Mesh, and OpenAI.
 * **PM2 Zero-Downtime Clustering**: Smooth cluster reloads scaling backend instances across all available CPU cores.
 * **Observability & Error Tracking**: Sentry SDK integration capturing middleware exceptions, accompanied by Winston structured logs.
-* **Automated CI Test Suite**: 35-test verification suite across 8 suites covering topological graph ordering, cryptographic vault encryption, prompt-injection defense, webhook deduplication, LLM circuit breakers, O(1) credit ledger mechanics, and distributed sequence numbers running in GitHub Actions CI.
+* **Test suites**: 44 unit tests (`npm test`) and 27 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
 
 ---
 
@@ -163,7 +167,7 @@ cognify/
 │   │   ├── sockets/           # Real-time Socket.io chat handlers
 │   │   ├── app.ts             # Express middleware stack
 │   │   └── server.ts          # Server listener & socket registration
-│   ├── tests/                 # 35-test unit & verification suite (node:test + tsx)
+│   ├── tests/                 # unit tests; tests/integration runs on real Postgres + Redis
 │   ├── ecosystem.config.js    # PM2 cluster configuration
 │   └── package.json           # @cognify/server
 │
@@ -283,7 +287,7 @@ Staff-level design justifications and trade-off analyses are preserved in [docs/
 
 | Record | Title & Decision Summary |
 | :--- | :--- |
-| [**ADR 001**](docs/adr/001-bullmq-isolated-queues-and-replay.md) | **Isolated BullMQ Queues and Step-Level Replay**: Dedicated `workflow-exec` & `doc-ingest` queues with DLQ and step replay saving 75%+ tokens on retries. |
+| [**ADR 001**](docs/adr/001-bullmq-isolated-queues-and-replay.md) | **Isolated BullMQ Queues and Step-Level Replay**: Dedicated `workflow-exec` & `doc-ingest` queues with DLQ, and replay that reuses finished steps instead of re-running them. |
 | [**ADR 002**](docs/adr/002-pgvector-hybrid-rag-tenant-isolation.md) | **PostgreSQL pgvector + tsvector Hybrid RAG**: Unified relational vector search with Reciprocal Rank Fusion (RRF) and SQL-enforced `workspace_id` tenant isolation. |
 | [**ADR 003**](docs/adr/003-atomic-credit-ledger-and-idempotency.md) | **Append-Only Credit Ledger & Webhook Idempotency**: O(1) atomic conditional balance updates (`credit_balance`) paired with append-only ledger audit trail and `P2002` webhook deduplication. |
 
@@ -317,6 +321,11 @@ Validates:
 * **Webhook Deduplication**: Enforces idempotency via `P2002` handling and constant-time HMAC comparison.
 * **LLM Circuit Breaker**: State transitions (`CLOSED` -> `OPEN` -> `HALF_OPEN`), fast failure, and fallback routing.
 * **Distributed Sequence Numbers**: Monotonic counter increments under simulated multi-worker fan-out.
+
+Integration tests (durable execution, branching, retries, cancellation, idempotency, replay, approval, worker crash) need Docker. The script starts the compose Postgres and Redis, uses a separate `cognify_test` database and Redis DB 15, and wipes both:
+```bash
+cd cognify-server && npm run test:integration
+```
 
 ### k6 Concurrency & Backpressure Load Test
 Execute high-concurrency burst and backpressure shedding benchmarks:
