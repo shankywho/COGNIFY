@@ -35,33 +35,33 @@ Cognify employs an **Exposed Top-Level Architecture** separating presentation, s
 
 ```mermaid
 flowchart TD
-    subgraph Frontend ["Web Application (web/)"]
+    subgraph Frontend ["Web Application (cognify-client/)"]
         UI["React 19 + Tailwind v4"]
         Canvas["React Flow Canvas (@xyflow/react)"]
         State["Zustand Store + TanStack Query"]
     end
 
-    subgraph BackendGateway ["API & Sockets (server/)"]
+    subgraph BackendGateway ["API & Sockets (cognify-server/)"]
         Express["Express 5 REST API"]
         SSE["SSE Token Streaming"]
         WS["Socket.io Realtime Sockets"]
         RBAC["Workspace RBAC & Rate Limiting"]
     end
 
-    subgraph Engine ["Execution Engine (server/src/queues/)"]
+    subgraph Engine ["Execution Engine (cognify-server/src/queues/)"]
         Queue["BullMQ Worker Queues"]
         Redis[("Redis Event Broker")]
         StepExec["Workflow Step Executor"]
     end
 
-    subgraph Intelligence ["Multi-Agent Mesh (server/src/services/ai/)"]
+    subgraph Intelligence ["Multi-Agent Mesh (cognify-server/src/services/ai/)"]
         Router["Autonomous Agent Classifier"]
         Specialized["Domain Agents (Code, Research, Business, Analytics)"]
         Memory["Vector Memory & Semantic Search"]
         LLMs["Multi-LLM Gateway (Groq / Mesh / OpenAI)"]
     end
 
-    subgraph DataStore ["Data & Cloud (database/)"]
+    subgraph DataStore ["Data & Cloud (cognify-server/prisma/)"]
         Postgres[("PostgreSQL via Prisma ORM")]
         S3[("AWS S3 Presigned Uploads")]
         Gateways["Razorpay & Stripe SDKs"]
@@ -138,7 +138,7 @@ cognify/
 ├── .github/                   # GitHub Actions CI/CD workflows and PR templates
 │   └── workflows/ci.yml       # Automated install, lint, and build validation
 │
-├── web/                       # Frontend SPA (React 19, TypeScript, Vite, Tailwind v4)
+├── cognify-client/                       # Frontend SPA (React 19, TypeScript, Vite, Tailwind v4)
 │   ├── src/
 │   │   ├── components/        # UI primitives, marketing sections, and visual widgets
 │   │   ├── constants/         # Pricing tiers, feature definitions, FAQs
@@ -153,7 +153,7 @@ cognify/
 │   ├── vite.config.ts         # Vite bundler with @/ path alias
 │   └── package.json           # @cognify/web
 │
-├── server/                    # Backend API & Realtime Worker Engine (Express 5, Node.js)
+├── cognify-server/                    # Backend API & Realtime Worker Engine (Express 5, Node.js)
 │   ├── src/
 │   │   ├── config/            # DB client, Redis, logger, env validation
 │   │   ├── middleware/        # JWT auth, workspace RBAC, rate limiting, Sentry
@@ -167,7 +167,7 @@ cognify/
 │   ├── ecosystem.config.js    # PM2 cluster configuration
 │   └── package.json           # @cognify/server
 │
-├── database/                  # PostgreSQL Models & Prisma ORM
+├── cognify-server/prisma/                  # PostgreSQL Models & Prisma ORM
 │   ├── schema.prisma          # PostgreSQL models (Users, Workspaces, Files, Embeddings, Workflows)
 │   ├── migrations/            # Version-controlled migration history
 │   └── seed.ts                # Database seeding script for development
@@ -186,7 +186,6 @@ cognify/
 │
 ├── scripts/                   # Developer Automation Scripts
 │   ├── dev.sh                 # Environment initialization and dev launcher
-│   ├── seed.sh                # Automated database seeder
 │   ├── deploy.sh              # Zero-downtime production deployment script
 │   └── loadtest.js            # k6 concurrency & backpressure load test suite
 │
@@ -240,11 +239,11 @@ npm run docker:up
 ```
 
 ### 3. Environment Setup
-Copy the sample environment file to `server/.env`:
+Copy the sample environment file to `cognify-server/.env`:
 ```bash
-cp .env.example server/.env
+cp .env.example cognify-server/.env
 ```
-Update your database URL and provider API keys in `server/.env`.
+Update your database URL and provider API keys in `cognify-server/.env`.
 
 ### 4. Database Schema & Seeding
 Initialize the PostgreSQL schema and populate demo workspaces:
@@ -322,9 +321,9 @@ The script coordinates git pulls, database migrations, package compiling, and ex
 git pull origin main
 npm install
 npm run db:generate
-npx prisma migrate deploy --schema=database/schema.prisma
+npx prisma migrate deploy --schema=cognify-server/prisma/schema.prisma
 npm run build
-pm2 reload server/ecosystem.config.js --env production
+pm2 reload cognify-server/ecosystem.config.js --env production
 ```
 
 ### Database Vector & Full-Text Indexes

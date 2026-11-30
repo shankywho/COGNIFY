@@ -8,19 +8,19 @@ Thank you for your interest in contributing to Cognify! This guide outlines our 
 
 Cognify is organized with an **Exposed Top-Level Architecture** so that every core subsystem is immediately accessible from the repository root:
 
-* **[web/](web/)**: Frontend Single Page Application built with React 19, TypeScript, Vite, and Tailwind CSS.
+* **[cognify-client/](cognify-client/)**: Frontend Single Page Application built with React 19, TypeScript, Vite, and Tailwind CSS.
   * `src/components/`: Reusable UI primitives, layout widgets, marketing components, and canvas visualizations.
   * `src/pages/`: Route views divided into `dashboard/` (SaaS cockpit) and `landingpage/` (marketing & onboarding).
   * `src/context/`, `src/hooks/`, `src/constants/`, `src/icons/`, `src/lib/`: Modular application utilities, state providers, and assets.
   * `@/*`: Standard path alias mapping directly to `src/*`.
 
-* **[server/](server/)**: Backend API and automation worker services built with Express 5, TypeScript, Prisma ORM, and BullMQ.
+* **[cognify-server/](cognify-server/)**: Backend API and automation worker services built with Express 5, TypeScript, Prisma ORM, and BullMQ.
   * `src/routes/`: RESTful API route definitions.
   * `src/services/`: Core domain logic (multi-agent routing, vector memory, storage, billing, integrations).
   * `src/queues/`: BullMQ asynchronous job queues and background execution workers.
   * `src/middleware/`: Security headers, JWT validation, rate limiting, and workspace RBAC.
 
-* **[database/](database/)**: PostgreSQL data models, Prisma schema, migration history, and seed scripts.
+* **[cognify-server/prisma/](cognify-server/prisma/)**: PostgreSQL data models, Prisma schema, migration history, and seed scripts.
 
 * **[docker/](docker/)**: Container configurations (`docker-compose.yml`, `Dockerfile.server`, `Dockerfile.web`).
 
@@ -30,7 +30,7 @@ Cognify is organized with an **Exposed Top-Level Architecture** so that every co
   * `WORKFLOWS.md`: Graph canvas builder, step executor, and background job engine.
   * `API.md`: Comprehensive REST API, SSE, and WebSocket references.
 
-* **[scripts/](scripts/)**: Developer automation (`dev.sh`, `seed.sh`, `deploy.sh`).
+* **[scripts/](scripts/)**: Developer automation (`dev.sh`, `loadtest.js`).
 
 ---
 
@@ -56,9 +56,9 @@ npm run docker:up
 ```
 
 ### 3. Configure Environment Variables
-Copy `.env.example` into `server/.env`:
+Copy `.env.example` into `cognify-server/.env`:
 ```bash
-cp .env.example server/.env
+cp .env.example cognify-server/.env
 ```
 Ensure your database connection string and secret keys are set.
 
