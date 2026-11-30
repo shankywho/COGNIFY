@@ -70,4 +70,45 @@ describe("human-approval node", () => {
     assert.equal(await runExecutor.cancel(run.id), true);
     assert.equal((await stepsOf(run.id)).review.status, "CANCELLED");
   });
+
+  // Regression: the step showed as waiting while a sibling step was still
+  // running, but decideApproval required run.status WAITING and returned false.
+  const parallel = {
+    nodes: [
+      node("t", "trigger"),
+      node("slow", "transform", { template: "S" }),
+      node("review", "approval"),
+      node("after", "transform", { template: "AFTER:{{input}}" }),
+    ],
+    edges: [edge("t", "slow"), edge("t", "review"), edge("review", "after")],
+  };
+
+  test("an approval decided while a sibling step is still running is applied", async () => {
+    const fx = await createFixture(parallel);
+    const run = await createRun(fx, { message: "x" });
+    probe.delay("slow", 500);
+
+    const execution = runExecutor.execute({ runId: run.id });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal((await stepsOf(run.id)).review.status, "WAITING_APPROVAL");
+    assert.equal(await runExecutor.decideApproval({ runId: run.id, nodeId: "review", approved: true, userId: fx.user.id }), true);
+
+    assert.deepEqual(await execution, { status: "COMPLETED" }, "the same execution continues, no park");
+    assert.equal((await stepsOf(run.id)).after.outputText, "AFTER:x");
+    assert.equal((await workflowExecQueue.getJobs(["waiting"])).length, 0, "no extra job enqueued");
+  });
+
+  test("a rejection decided while a sibling step is still running stops the run", async () => {
+    const fx = await createFixture(parallel);
+    const run = await createRun(fx);
+    probe.delay("slow", 500);
+
+    const execution = runExecutor.execute({ runId: run.id });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(await runExecutor.decideApproval({ runId: run.id, nodeId: "review", approved: false, userId: fx.user.id }), true);
+
+    assert.deepEqual(await execution, { status: "FAILED" });
+    assert.equal(probe.calls.after, undefined);
+    assert.equal((await prisma.workspace.findUnique({ where: { id: fx.workspace.id } }))?.creditBalance, 1000);
+  });
 });

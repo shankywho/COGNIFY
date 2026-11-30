@@ -261,7 +261,9 @@ export const runExecutor = {
 
     try {
       for (;;) {
-        if (await this.isCancelled(runId)) return { status: "CANCELLED" };
+        // Stop if the run was cancelled, or failed by a rejected approval.
+        const live = await this.runStatus(runId);
+        if (live !== "RUNNING") return { status: live };
         const runnable: { node: WorkflowNode; activeParents: string[] }[] = [];
         let skipped = false;
         for (const id of graph.order) {
@@ -297,13 +299,8 @@ export const runExecutor = {
         const stepFailure = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
         if (stepFailure) throw stepFailure.reason;
 
-        // An approval node parks the run; approve() re-enqueues it.
-        if (runnable.some(({ node }) => steps.get(node.id)?.status === "WAITING_APPROVAL")) {
-          const parked = await prisma.workflowRun.updateMany({
-            where: { id: runId, status: "RUNNING" },
-            data: { status: "WAITING" },
-          });
-          if (parked.count > 0) await runEventsService.publish({ type: "run:waiting", ...ctx, status: "WAITING" });
+        const approvalIds = runnable.filter(({ node }) => isApprovalNode(node)).map(({ node }) => node.id);
+        if (approvalIds.length > 0 && (await this.parkForApproval(ctx, approvalIds, steps))) {
           return { status: "WAITING" };
         }
       }
@@ -315,7 +312,8 @@ export const runExecutor = {
       throw err; // infrastructure error: BullMQ retries and we resume from Postgres
     }
 
-    if (await this.isCancelled(runId)) return { status: "CANCELLED" };
+    const live = await this.runStatus(runId);
+    if (live !== "RUNNING") return { status: live };
     const unfinished = graph.order.filter((id) => !DONE.includes(steps.get(id)?.status as RunStepStatus));
     if (unfinished.length > 0) {
       await this.finishFailed(ctx, reservedCredits, `Run stalled with unfinished steps: ${unfinished.join(", ")}`);
@@ -404,7 +402,7 @@ export const runExecutor = {
         }
         logger.warn(`Step ${node.id} attempt ${attempt}/${lastAttempt} failed: ${message}. Retrying.`);
         await sleep(backoffDelay(policy, attempt));
-        if (await this.isCancelled(ctx.runId)) return null;
+        if ((await this.runStatus(ctx.runId)) !== "RUNNING") return null;
         continue;
       }
 
@@ -483,7 +481,11 @@ export const runExecutor = {
     const { runId, nodeId, approved, userId, comment } = opts;
     const step = await prisma.runStep.findUnique({ where: { runId_nodeId: { runId, nodeId } } });
     const run = await prisma.workflowRun.findUnique({ where: { id: runId } });
-    if (!step || !run || step.status !== "WAITING_APPROVAL" || run.status !== "WAITING") return false;
+    // RUNNING: the step is waiting but other steps of the same wave are still
+    // executing; the executor picks the decision up when the wave ends.
+    if (!step || !run || step.status !== "WAITING_APPROVAL" || !["WAITING", "RUNNING"].includes(run.status)) {
+      return false;
+    }
 
     const decision = { approved, decidedBy: userId, comment: comment ?? null, decidedAt: new Date().toISOString() };
     const decided = await prisma.runStep.updateMany({
@@ -529,9 +531,45 @@ export const runExecutor = {
     return true;
   },
 
-  async isCancelled(runId: string): Promise<boolean> {
+  async runStatus(runId: string): Promise<string> {
     const run = await prisma.workflowRun.findUnique({ where: { id: runId }, select: { status: true } });
-    return run?.status === "CANCELLED";
+    return run?.status ?? "MISSING";
+  },
+
+  /**
+   * Parks the run (WAITING) if an approval node in this wave is still
+   * undecided. A decision can land while the wave runs or right after the run
+   * is parked, so approval steps are re-read before and after parking. The
+   * run status updates are guarded, so exactly one of this executor or
+   * decideApproval() continues the run. Returns true if this executor stops.
+   */
+  async parkForApproval(
+    ctx: { runId: string; workflowId: string; workspaceId: string },
+    approvalIds: string[],
+    steps: StepMap
+  ): Promise<boolean> {
+    const stillWaiting = async () => {
+      const rows = await prisma.runStep.findMany({ where: { runId: ctx.runId, nodeId: { in: approvalIds } } });
+      rows.forEach((r) => steps.set(r.nodeId, r));
+      return rows.some((r) => r.status === "WAITING_APPROVAL");
+    };
+
+    if (!(await stillWaiting())) return false; // decided during the wave
+    const parked = await prisma.workflowRun.updateMany({
+      where: { id: ctx.runId, status: "RUNNING" },
+      data: { status: "WAITING" },
+    });
+    if (parked.count === 0) return false; // cancelled or failed meanwhile; the loop sees it
+    await runEventsService.publish({ type: "run:waiting", ...ctx, status: "WAITING" });
+
+    if (await stillWaiting()) return true;
+    // Decided between the two reads. If decideApproval already resumed the
+    // run it also enqueued a job, so stop; otherwise take the run back.
+    const unparked = await prisma.workflowRun.updateMany({
+      where: { id: ctx.runId, status: "WAITING" },
+      data: { status: "RUNNING" },
+    });
+    return unparked.count === 0;
   },
 
   /**
