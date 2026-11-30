@@ -231,6 +231,9 @@ export const runExecutor = {
     if (!run) throw new Error(`Run ${runId} not found`);
     if (["COMPLETED", "FAILED", "CANCELLED", "WAITING"].includes(run.status)) {
       logger.info(`Run ${runId} is ${run.status}; nothing to execute`);
+      // A previous attempt may have finished the run but crashed before its
+      // ledger write; both ledger operations are idempotent, so redo them.
+      await this.reconcileCredits(run);
       return { status: run.status };
     }
 
@@ -633,6 +636,22 @@ export const runExecutor = {
   async latency(runId: string) {
     const run = await prisma.workflowRun.findUnique({ where: { id: runId }, select: { startedAt: true } });
     return run?.startedAt ? Date.now() - run.startedAt.getTime() : 0;
+  },
+
+  /**
+   * Makes the ledger match a finished run: COMPLETED settles the reservation,
+   * FAILED/CANCELLED refund it. Safe to call any number of times.
+   */
+  async reconcileCredits(run: { id: string; workspaceId: string; status: string; totalTokens: number | null }) {
+    if (!["COMPLETED", "FAILED", "CANCELLED"].includes(run.status)) return;
+    const reserve = await prisma.creditLedger.findFirst({ where: { runId: run.id, type: "RESERVE" } });
+    if (!reserve) return;
+    if (run.status === "COMPLETED") {
+      const actual = Math.max(1, Math.ceil((run.totalTokens ?? 0) / 10));
+      await creditLedgerService.settleRunCredits(run.workspaceId, run.id, reserve.amount, actual);
+    } else {
+      await creditLedgerService.refundReservation(run.workspaceId, run.id, reserve.amount);
+    }
   },
 
   /** RUNNING -> COMPLETED exactly once, then settle credits. */
