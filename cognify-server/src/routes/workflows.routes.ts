@@ -322,6 +322,31 @@ router.post(
   }
 );
 
+/**
+ * POST /api/workflows/:id/runs/:runId/steps/:nodeId/approve|reject
+ * Decide a waiting human-approval step. Body: { comment?: string }
+ */
+const decideApproval = (decision: "approve" | "reject") =>
+  async (req: any, res: any) => {
+    try {
+      const { id, runId, nodeId } = req.params as Record<string, string>;
+      const userId = (req as any).userId;
+      const run = await prisma.workflowRun.findUnique({ where: { id: runId } });
+      if (!run || run.workflowId !== id) return res.status(404).json({ message: "Run not found" });
+      if (!(await hasWorkspaceAccess(run.workspaceId, userId))) {
+        return res.status(403).json({ message: "Access denied to this workspace" });
+      }
+      const comment = typeof req.body?.comment === "string" ? req.body.comment.slice(0, 1000) : undefined;
+      const ok = await runExecutor.decideApproval({ runId, nodeId, approved: decision === "approve", userId, comment });
+      if (!ok) return res.status(409).json({ message: "Step is not waiting for approval" });
+      res.json({ runId, nodeId, decision });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  };
+router.post("/:id/runs/:runId/steps/:nodeId/approve", authMiddleware, decideApproval("approve"));
+router.post("/:id/runs/:runId/steps/:nodeId/reject", authMiddleware, decideApproval("reject"));
+
 /** GET /api/workflows/:id/runs — Fetch execution runs history for a workflow */
 router.get(
   "/:id/runs",

@@ -103,6 +103,10 @@ export function descendants(graph: WorkflowGraph, nodeId: string): Set<string> {
 }
 
 /** Text handed to root nodes, derived from the trigger input. */
+export function isApprovalNode(node: WorkflowNode): boolean {
+  return (node.type || "").replace(/Node$/, "").toLowerCase() === "approval";
+}
+
 export function runInputText(input: any): string {
   if (typeof input === "string") return input;
   if (input?.message) return String(input.message);
@@ -278,9 +282,12 @@ export const runExecutor = {
 
         // Independent branches run in parallel.
         const results = await Promise.allSettled(
-          runnable.map(({ node, activeParents }) =>
-            this.runStep(ctx, userId, node, nodeInput(activeParents, steps, runInput), steps.get(node.id))
-          )
+          runnable.map(({ node, activeParents }) => {
+            const input = nodeInput(activeParents, steps, runInput);
+            return isApprovalNode(node)
+              ? this.pauseForApproval(ctx, node, input)
+              : this.runStep(ctx, userId, node, input, steps.get(node.id));
+          })
         );
         const infraError = results.find((r) => r.status === "rejected" && !(r.reason instanceof StepFailedError));
         if (infraError) throw (infraError as PromiseRejectedResult).reason;
@@ -289,6 +296,16 @@ export const runExecutor = {
         });
         const stepFailure = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
         if (stepFailure) throw stepFailure.reason;
+
+        // An approval node parks the run; approve() re-enqueues it.
+        if (runnable.some(({ node }) => steps.get(node.id)?.status === "WAITING_APPROVAL")) {
+          const parked = await prisma.workflowRun.updateMany({
+            where: { id: runId, status: "RUNNING" },
+            data: { status: "WAITING" },
+          });
+          if (parked.count > 0) await runEventsService.publish({ type: "run:waiting", ...ctx, status: "WAITING" });
+          return { status: "WAITING" };
+        }
       }
     } catch (err) {
       if (err instanceof StepFailedError) {
@@ -419,6 +436,97 @@ export const runExecutor = {
       });
       return done;
     }
+  },
+
+  /** Records that a human-approval node is waiting for a decision. */
+  async pauseForApproval(
+    ctx: { runId: string; workflowId: string; workspaceId: string },
+    node: WorkflowNode,
+    input: string
+  ): Promise<RunStep> {
+    const step = await prisma.runStep.upsert({
+      where: { runId_nodeId: { runId: ctx.runId, nodeId: node.id } },
+      create: {
+        runId: ctx.runId,
+        nodeId: node.id,
+        nodeType: node.type,
+        status: "WAITING_APPROVAL",
+        inputJson: { input },
+        idempotencyKey: `${ctx.runId}:${node.id}`,
+        startedAt: new Date(),
+      },
+      update: { status: "WAITING_APPROVAL", inputJson: { input } },
+    });
+    await runEventsService.publish({
+      type: "step:waiting",
+      ...ctx,
+      nodeId: node.id,
+      nodeType: node.type,
+      status: "WAITING_APPROVAL",
+      inputJson: { input },
+    });
+    return step;
+  },
+
+  /**
+   * Records a decision on a waiting approval node. Approving passes the
+   * node's input through and resumes the run; rejecting fails the run.
+   * Returns false if the step is not waiting (already decided, or no such step).
+   */
+  async decideApproval(opts: {
+    runId: string;
+    nodeId: string;
+    approved: boolean;
+    userId: string;
+    comment?: string;
+  }): Promise<boolean> {
+    const { runId, nodeId, approved, userId, comment } = opts;
+    const step = await prisma.runStep.findUnique({ where: { runId_nodeId: { runId, nodeId } } });
+    const run = await prisma.workflowRun.findUnique({ where: { id: runId } });
+    if (!step || !run || step.status !== "WAITING_APPROVAL" || run.status !== "WAITING") return false;
+
+    const decision = { approved, decidedBy: userId, comment: comment ?? null, decidedAt: new Date().toISOString() };
+    const decided = await prisma.runStep.updateMany({
+      where: { id: step.id, status: "WAITING_APPROVAL" },
+      data: approved
+        ? {
+            status: "COMPLETED",
+            outputJson: decision,
+            outputText: (step.inputJson as any)?.input ?? "",
+            completedAt: new Date(),
+            latencyMs: step.startedAt ? Date.now() - step.startedAt.getTime() : null,
+          }
+        : { status: "FAILED", outputJson: decision, error: `Rejected${comment ? `: ${comment}` : ""}`, completedAt: new Date() },
+    });
+    if (decided.count === 0) return false;
+
+    const ctx = { runId, workflowId: run.workflowId, workspaceId: run.workspaceId };
+    await runEventsService.publish({
+      type: approved ? "step:completed" : "step:failed",
+      ...ctx,
+      nodeId,
+      nodeType: step.nodeType,
+      status: approved ? "COMPLETED" : "FAILED",
+      outputJson: decision,
+    });
+
+    const reserve = await prisma.creditLedger.findFirst({ where: { runId, type: "RESERVE" } });
+    const reservedCredits = reserve?.amount ?? 100;
+    if (!approved) {
+      await this.finishFailed(ctx, reservedCredits, `Approval step "${nodeId}" was rejected`);
+      return true;
+    }
+
+    const resumed = await prisma.workflowRun.updateMany({ where: { id: runId, status: "WAITING" }, data: { status: "RUNNING" } });
+    if (resumed.count > 0) {
+      const { workflowExecQueue } = await import("../../queues/workflowQueue");
+      await workflowExecQueue.add(
+        "run-workflow",
+        { workflowId: run.workflowId, runId, workspaceId: run.workspaceId, userId, trigger: "APPROVAL", reservedCredits },
+        { jobId: `resume-${step.id}` }
+      );
+    }
+    return true;
   },
 
   async isCancelled(runId: string): Promise<boolean> {
