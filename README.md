@@ -129,7 +129,7 @@ flowchart TD
 * **LLM Circuit Breaker & Automatic Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` preventing hung sockets with automatic failover across Groq, Mesh, and OpenAI.
 * **PM2 Zero-Downtime Clustering**: Smooth cluster reloads scaling backend instances across all available CPU cores.
 * **Observability & Error Tracking**: Sentry SDK integration capturing middleware exceptions, accompanied by Winston structured logs.
-* **Test suites**: 44 unit tests (`npm test`) and 27 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
+* **Test suites**: 44 unit tests (`npm test`) and 33 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
 
 ---
 
