@@ -1,6 +1,6 @@
 import { Queue, Job } from "bullmq";
 import { redis } from "../config/redis";
-import { prisma } from "../config/db";
+import { runExecutor } from "../services/automation/runExecutor.service";
 import { logger } from "../config/logger";
 import { requestContextStorage } from "../middleware/requestContext";
 
@@ -41,14 +41,12 @@ export const handleWorkflowTerminalFailure = async (job: Job, error: Error): Pro
 
     try {
       if (runId) {
-        await prisma.workflowRun.update({
-          where: { id: runId },
-          data: {
-            status: "FAILED",
-            error: error.message || "Execution failed permanently",
-            completedAt: new Date(),
-          },
-        });
+        // Guarded transition + idempotent refund: a no-op if the run already finished.
+        await runExecutor.finishFailed(
+          { runId, workflowId, workspaceId },
+          job.data.reservedCredits ?? 100,
+          error.message || "Execution failed permanently"
+        );
       }
 
       await workflowDlq.add("terminal-failure", {

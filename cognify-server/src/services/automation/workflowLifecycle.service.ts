@@ -135,6 +135,7 @@ export const workflowLifecycleService = {
           status: "PENDING",
           idempotencyKey: idempotencyKey || null,
           trigger,
+          input: (inputVariables ?? {}) as any,
           logs: [],
         },
       });
@@ -246,6 +247,7 @@ export const workflowLifecycleService = {
         triggeredById: userId,
         status: "PENDING",
         trigger: "REPLAY",
+        input: (originalRun.input ?? inputVariables) as any,
         logs: [],
       },
     });

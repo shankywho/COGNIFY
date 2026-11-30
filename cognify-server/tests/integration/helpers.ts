@@ -51,3 +51,50 @@ export const edge = (source: string, target: string, extra: Record<string, any> 
   target,
   ...extra,
 });
+
+/**
+ * Wraps stepExecutor.executeStep to count executions per node and inject
+ * failures. Call restore() in afterEach.
+ */
+export function instrumentSteps() {
+  const { stepExecutor } = require("../../src/services/automation/stepExecutor.service");
+  const original = stepExecutor.executeStep;
+  const calls: Record<string, number> = {};
+  const failures: Record<string, (attempt: number) => Error | null> = {};
+  stepExecutor.executeStep = async (node: any, input: string, ...rest: any[]) => {
+    calls[node.id] = (calls[node.id] || 0) + 1;
+    const fail = failures[node.id]?.(calls[node.id]);
+    if (fail) throw fail;
+    return original.call(stepExecutor, node, input, ...rest);
+  };
+  return {
+    calls,
+    failWhen(nodeId: string, fn: (attempt: number) => Error | null) {
+      failures[nodeId] = fn;
+    },
+    restore() {
+      stepExecutor.executeStep = original;
+    },
+  };
+}
+
+/** Creates a PENDING run the way workflowLifecycle.dispatch does, with credits reserved. */
+export async function createRun(fx: Awaited<ReturnType<typeof createFixture>>, input: any = { message: "hello" }) {
+  const run = await prisma.workflowRun.create({
+    data: {
+      workflowId: fx.workflow.id,
+      workspaceId: fx.workspace.id,
+      triggeredById: fx.user.id,
+      status: "PENDING",
+      trigger: "MANUAL",
+      input,
+    },
+  });
+  await creditLedgerService.reserveCredits(fx.workspace.id, run.id, 100, `reserve-${run.id}`);
+  return run;
+}
+
+export async function stepsOf(runId: string) {
+  const rows = await prisma.runStep.findMany({ where: { runId } });
+  return Object.fromEntries(rows.map((s) => [s.nodeId, s]));
+}
