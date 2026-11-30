@@ -139,8 +139,9 @@ export const stepExecutor = {
           expectedValue: value,
         };
 
+        // Pass the input through so the chosen branch gets the original payload.
         return {
-          output: JSON.stringify(resultObj),
+          output: inputContext,
           outputJson: resultObj,
           promptTokens: 0,
           completionTokens: 0,

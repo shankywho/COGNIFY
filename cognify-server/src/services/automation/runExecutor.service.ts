@@ -121,8 +121,27 @@ export function nodeReadiness(
   return activeParents.length > 0 ? { state: "run", activeParents } : { state: "skip", activeParents };
 }
 
-export function isEdgeActive(_edge: GraphEdge, _graph: WorkflowGraph, parent: RunStep): boolean {
-  return HAS_OUTPUT.includes(parent.status);
+/** Branch an edge belongs to when it leaves a condition node: "true", "false" or undefined. */
+export function edgeBranch(edge: GraphEdge): "true" | "false" | undefined {
+  const raw = edge.sourceHandle ?? edge.data?.branch ?? edge.label;
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const v = String(raw).trim().toLowerCase();
+  if (["true", "yes", "pass", "then"].includes(v)) return "true";
+  if (["false", "no", "fail", "else"].includes(v)) return "false";
+  return undefined;
+}
+
+/**
+ * An edge carries data only if its source produced output. Edges out of a
+ * condition node are active only on the matching branch; an unlabeled edge
+ * counts as the "true" branch.
+ */
+export function isEdgeActive(edge: GraphEdge, graph: WorkflowGraph, parent: RunStep): boolean {
+  if (!HAS_OUTPUT.includes(parent.status)) return false;
+  const source = graph.nodes.get(edge.source)!;
+  if ((source.type || "").replace(/Node$/, "").toLowerCase() !== "condition") return true;
+  const met = (parent.outputJson as any)?.conditionMet === true;
+  return (edgeBranch(edge) ?? "true") === (met ? "true" : "false");
 }
 
 /** Input text for a node: the run input for roots, the parent's output, or a JSON map for joins. */
