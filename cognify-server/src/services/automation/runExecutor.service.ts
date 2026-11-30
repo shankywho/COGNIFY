@@ -220,6 +220,20 @@ function withTimeout<T>(promise: Promise<T>, ms: number, nodeId: string): Promis
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Credits charged for a completed run: 1 per 10 tokens, at least 1, and never
+ * more than was reserved. The reservation is the only balance check, so
+ * charging past it could take the workspace below zero.
+ */
+export function runCharge(totalTokens: number, reserved: number, runId?: string): number {
+  const actual = Math.max(1, Math.ceil(totalTokens / 10));
+  if (actual > reserved) {
+    logger.warn(`Run ${runId ?? ""} used ${actual} credits of tokens; charging the reserved ${reserved}`);
+    return reserved;
+  }
+  return actual;
+}
+
 export interface ExecuteOptions {
   runId: string;
   reservedCredits?: number;
@@ -648,8 +662,7 @@ export const runExecutor = {
     const reserve = await prisma.creditLedger.findFirst({ where: { runId: run.id, type: "RESERVE" } });
     if (!reserve) return;
     if (run.status === "COMPLETED") {
-      const actual = Math.max(1, Math.ceil((run.totalTokens ?? 0) / 10));
-      await creditLedgerService.settleRunCredits(run.workspaceId, run.id, reserve.amount, actual);
+      await creditLedgerService.settleRunCredits(run.workspaceId, run.id, reserve.amount, runCharge(run.totalTokens ?? 0, reserve.amount, run.id));
     } else {
       await creditLedgerService.refundReservation(run.workspaceId, run.id, reserve.amount);
     }
@@ -668,7 +681,7 @@ export const runExecutor = {
       ctx.workspaceId,
       ctx.runId,
       reservedCredits,
-      Math.max(1, Math.ceil(totalTokens / 10))
+      runCharge(totalTokens, reservedCredits, ctx.runId)
     );
     await runEventsService.publish({
       type: "run:completed",

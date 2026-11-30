@@ -47,4 +47,17 @@ describe("credits are reconciled when a finished run is executed again", () => {
       assert.equal(await balance(fx.workspace.id), outcome === "COMPLETED" ? 999 : 1000, "idempotent");
     });
   }
+
+  // Regression: settle charged 1 credit per 10 tokens with no cap. With real
+  // token usage a single run could exceed its 100-credit reservation and push
+  // the balance below zero, since only the reservation checks the balance.
+  test("a run never charges more than it reserved, so the balance cannot go negative", async () => {
+    const fx = await createFixture({ nodes: [node("t", "trigger"), node("ai", "ai", { prompt: "{{input}}" })], edges: [edge("t", "ai")] }, 100);
+    const run = await createRun(fx, { message: "word ".repeat(2000) }); // ~2.5k tokens on the mock
+    assert.deepEqual(await runExecutor.execute({ runId: run.id }), { status: "COMPLETED" });
+    assert.ok((await prisma.workflowRun.findUnique({ where: { id: run.id } }))!.totalTokens! > 1000);
+    const commit = await prisma.creditLedger.findFirst({ where: { runId: run.id, type: "COMMIT" } });
+    assert.equal(commit?.amount, 100);
+    assert.equal(await balance(fx.workspace.id), 0);
+  });
 });
