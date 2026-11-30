@@ -1,11 +1,10 @@
 import { logger } from "../../config/logger";
-import { createProviders, isMockLLM } from "./providers";
+import { createProviders, isMockLLM, modelUnavailableReason } from "./providers";
 import { AIProvider, LLMRequest, LLMResult, estimateTokenCount } from "./providers/base.providers";
 import { GroqProvider } from "./providers/groq.provider";
 import { MeshProvider } from "./providers/mesh.provider";
 import { MockProvider } from "./providers/mock.provider";
 import { parseModelSpec } from "./providers/modelSpec";
-import { env } from "../../config/env";
 
 /** Calls provider.complete, or wraps generateResponse with estimated usage. */
 async function completeWith(provider: AIProvider, prompt: string, req?: LLMRequest): Promise<LLMResult> {
@@ -203,10 +202,8 @@ export class LLMGateway {
 
     if (spec.kind === "mock") return new MockProvider().complete(prompt, req);
     if (spec.kind === "provider") {
-      const keyMissing = spec.provider === "groq" ? !env.GROQ_API_KEY : !env.MESH_API_KEY;
-      if (keyMissing || env.LLM_PROVIDER === "mock") {
-        throw new Error(`Model ${opts.model} needs ${spec.provider.toUpperCase()}_API_KEY (and LLM_PROVIDER not set to mock)`);
-      }
+      const unavailable = modelUnavailableReason(opts.model);
+      if (unavailable) throw new Error(unavailable);
       let entry = this.explicit.get(spec.provider);
       if (!entry) {
         entry = {

@@ -295,6 +295,7 @@ model EvalRun {
   mean_score        Float?
   pass_rate         Float?
   scored_cases      Int           @default(0)
+  errored_cases     Int           @default(0) // the model gave no answer after retries; not scored
   total_cases       Int           @default(0)
   p50_latency_ms    Int?
   p95_latency_ms    Int?

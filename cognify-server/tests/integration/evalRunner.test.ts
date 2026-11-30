@@ -94,13 +94,21 @@ describe("eval runner", () => {
     assert.match(done.results[0].judge_reasoning!, /not available on the mock provider/);
   });
 
-  test("a generation failure scores the case 0 and records the error", async () => {
+  // Regression: a pinned model without its API key failed every case and the
+  // run reported a 0% pass rate for a model that never ran.
+  test("refuses to start a run whose model cannot run here", async () => {
     const { fx, version, dataset } = await setup({ model: "groq:llama-3.3-70b-versatile" });
-    const run = await evalRunner.create({ workspaceId: fx.workspace.id, datasetId: dataset.id, promptVersionId: version.id, scorer: "exact_match" });
-    await evalRunner.execute(run.id);
-    const done = await prisma.evalRun.findUniqueOrThrow({ where: { id: run.id }, include: { results: true } });
-    assert.equal(done.pass_rate, 0);
-    assert.match(done.results[0].error!, /needs GROQ_API_KEY/);
+    await assert.rejects(
+      evalRunner.create({ workspaceId: fx.workspace.id, datasetId: dataset.id, promptVersionId: version.id, scorer: "exact_match" }),
+      /needs GROQ_API_KEY/
+    );
+    const ok = await setup();
+    await assert.rejects(
+      evalRunner.create({ workspaceId: ok.fx.workspace.id, datasetId: ok.dataset.id, promptVersionId: ok.version.id, scorer: "llm_judge", judgeModel: "mesh:gpt-4o" }),
+      /needs MESH_API_KEY/,
+      "the judge model is checked too"
+    );
+    assert.equal(await prisma.evalRun.count(), 0);
   });
 
   test("validates scorer requirements and workspace ownership before charging", async () => {

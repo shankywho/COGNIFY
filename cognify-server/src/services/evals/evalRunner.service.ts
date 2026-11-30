@@ -2,6 +2,7 @@ import { prisma } from "../../config/db";
 import { logger } from "../../config/logger";
 import { llmGateway } from "../ai/circuitBreaker";
 import { parseModelSpec } from "../ai/providers/modelSpec";
+import { modelUnavailableReason } from "../ai/providers";
 import { creditLedgerService } from "../billing/creditLedger.service";
 import { llmCostUsd } from "../../utils/cost";
 import { evalQueue } from "../../queues/evalQueue";
@@ -43,6 +44,10 @@ export const evalRunner = {
     ]);
     if (!dataset) throw new EvalValidationError("Dataset not found in this workspace");
     if (!version) throw new EvalValidationError("Prompt version not found in this workspace");
+    // Refuse runs that cannot execute instead of recording made-up failures.
+    const unavailable =
+      modelUnavailableReason(version.model) ?? (scorer === "exact_match" ? null : modelUnavailableReason(judgeModel));
+    if (unavailable) throw new EvalValidationError(unavailable);
     const cases = dataset.cases;
     if (cases.length === 0) throw new EvalValidationError("Dataset has no cases");
     if (cases.length > MAX_EVAL_CASES) throw new EvalValidationError(`Datasets are limited to ${MAX_EVAL_CASES} cases per run`);
@@ -121,9 +126,8 @@ export const evalRunner = {
       let scoringError: string | null = null;
       let judgeCost = 0;
       if (generationError) {
-        // The model failed to answer: that counts against the version.
-        score = 0;
-        passed = false;
+        // No answer after retries (provider outage, rate limit): not the
+        // version's fault, so the case is left unscored and counted as errored.
       } else {
         try {
           const r = await scoreCase(
@@ -188,6 +192,7 @@ export const evalRunner = {
         status: "COMPLETED",
         completed_at: new Date(),
         scored_cases: scored.length,
+        errored_cases: results.filter((r) => r.output === null && r.error !== null).length,
         mean_score: scored.length ? scored.reduce((a, r) => a + r.score!, 0) / scored.length : null,
         pass_rate: scored.length ? scored.filter((r) => r.passed).length / scored.length : null,
         p50_latency_ms: percentile(latencies, 50),
