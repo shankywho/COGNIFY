@@ -45,3 +45,6 @@ scratch/
 .claude/
 agent/
 skills-lock.json
+
+# Local session notes
+HANDOFF.md
