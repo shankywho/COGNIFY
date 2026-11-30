@@ -674,6 +674,11 @@ export const runExecutor = {
       data: { status: "FAILED", completedAt: new Date(), error, latency_ms: latencyMs, totalTokens, totalCostUsd },
     });
     if (moved.count === 0) return;
+    // No decision can resume a failed run, so close any approval still open.
+    await prisma.runStep.updateMany({
+      where: { runId: ctx.runId, status: "WAITING_APPROVAL" },
+      data: { status: "CANCELLED", completedAt: new Date() },
+    });
     await creditLedgerService.refundReservation(ctx.workspaceId, ctx.runId, reservedCredits);
     await runEventsService.publish({
       type: "run:failed",

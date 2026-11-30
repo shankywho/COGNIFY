@@ -111,4 +111,15 @@ describe("human-approval node", () => {
     assert.equal(probe.calls.after, undefined);
     assert.equal((await prisma.workspace.findUnique({ where: { id: fx.workspace.id } }))?.creditBalance, 1000);
   });
+
+  // Regression: a step failing in the same wave failed the run but left the
+  // approval step WAITING_APPROVAL, so the UI kept offering Approve/Reject.
+  test("a run that fails closes approval steps that were still waiting", async () => {
+    const fx = await createFixture(parallel);
+    const run = await createRun(fx);
+    probe.failWhen("slow", () => new Error("boom"));
+
+    assert.deepEqual(await runExecutor.execute({ runId: run.id }), { status: "FAILED" });
+    assert.equal((await stepsOf(run.id)).review.status, "CANCELLED");
+  });
 });
