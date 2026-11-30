@@ -3,6 +3,7 @@ import { z } from "zod";
 import { actionDispatcher } from "../integrations/actionDispatcher.service";
 import { autonomousAgent } from "../ai/agents/autonomous.agent";
 import { llmCostUsd } from "../../utils/cost";
+import { prisma } from "../../config/db";
 import { sideEffects } from "./sideEffects.service";
 import { logger } from "../../config/logger";
 
@@ -13,6 +14,7 @@ export interface WorkflowNode {
   config: {
     agentType?: "code" | "research" | "business" | "analytics" | "general";
     prompt?: string;
+    promptVersionId?: string; // AI nodes: run this prompt version (template, model, temperature)
     schema?: Record<string, any>;
     outputSchema?: Record<string, any> | string;
     structuredOutput?: boolean;
@@ -238,11 +240,23 @@ export const stepExecutor = {
       // Agentic LLM node (with Zod validation & repair retry)
       case "ai":
       case "agent": {
-        const { prompt, agentType, schema, outputSchema, structuredOutput } = node.config;
+        const { agentType, schema, outputSchema, structuredOutput, promptVersionId } = node.config;
+        let { prompt } = node.config;
+        let llmOptions = { model: node.config.model, temperature: node.config.temperature };
+
+        // A pinned prompt version supplies the template, model and temperature,
+        // so the workflow runs exactly what was evaluated.
+        let pinned: { id: string; version: number } | null = null;
+        if (promptVersionId) {
+          const version = await prisma.promptVersion.findFirst({ where: { id: promptVersionId, workspace_id: workspaceId } });
+          if (!version) throw new Error(`Prompt version ${promptVersionId} not found in this workspace`);
+          prompt = version.content;
+          llmOptions = { model: version.model, temperature: version.temperature };
+          pinned = { id: version.id, version: version.version };
+        }
         const expandedPrompt = expandVariables(prompt || "{{input}}", inputContext);
 
         logger.info(`Running AI agent step: ${agentType || "autonomous"} (length=${expandedPrompt.length})`);
-        const llmOptions = { model: node.config.model, temperature: node.config.temperature };
 
         let result = await autonomousAgent.run(expandedPrompt, userId, workspaceId, agentType, llmOptions);
         let promptTokens = result.usage.promptTokens;
@@ -299,7 +313,7 @@ Fix the output. Return ONLY a valid JSON object matching the required structure,
 
         return {
           output: result.response,
-          outputJson: parsedOutputJson || { text: result.response },
+          outputJson: parsedOutputJson || { text: result.response, ...(pinned ? { promptVersion: pinned } : {}) },
           promptTokens,
           completionTokens,
           model: result.usage.model,
