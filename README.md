@@ -58,7 +58,7 @@ flowchart TD
         Router["Autonomous Agent Classifier"]
         Specialized["Domain Agents (Code, Research, Business, Analytics)"]
         Memory["Vector Memory & Semantic Search"]
-        LLMs["Multi-LLM Gateway (Groq / Mesh / OpenAI)"]
+        LLMs["LLM Gateway (Mesh, fallback Groq; mock offline)"]
     end
 
     subgraph DataStore ["Data & Cloud (cognify-server/prisma/)"]
@@ -126,7 +126,7 @@ flowchart TD
 * **Atomic Redis Lua Rate Limiter**: High-throughput sliding-window log rate limiting executed atomically in Redis via Lua (`ZREMRANGEBYSCORE` + `ZCARD` + `ZADD`) to prevent cluster race conditions.
 * **Horizontal Scaling & Process Role Splitting**: Decouples API instances from background workers via `SERVICE_ROLE=api|worker|all` and scales multi-pod Socket.io fan-out via `@socket.io/redis-adapter`.
 * **Queue-Depth Backpressure & Load Shedding**: Sheds burst workflow requests with HTTP 503 and `Retry-After: 30` when BullMQ queue depth exceeds `MAX_QUEUE_DEPTH`.
-* **LLM Circuit Breaker & Automatic Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` preventing hung sockets with automatic failover across Groq, Mesh, and OpenAI.
+* **LLM Circuit Breaker & Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` with timeouts, failing over from Mesh to Groq. Prompt versions and evals can pin one provider and model (`groq:<model>`, `mesh:<model>`), which never falls back. With no keys, an offline deterministic mock is used.
 * **PM2 Zero-Downtime Clustering**: Smooth cluster reloads scaling backend instances across all available CPU cores.
 * **Observability & Error Tracking**: Sentry SDK integration capturing middleware exceptions, accompanied by Winston structured logs.
 * **Test suites**: 44 unit tests (`npm test`) and 33 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
@@ -214,7 +214,7 @@ cognify/
 | **Database & ORM** | **PostgreSQL** + **Prisma ORM** | Schema migrations and relation queries |
 | **Asynchronous Queue** | **BullMQ** + **Redis 7** | Reliable background workflow task queues |
 | **Realtime** | **Socket.io** + **SSE** | Bi-directional events and LLM token streaming |
-| **AI Providers** | **Groq**, **Mesh API**, **OpenAI** | Inference and embeddings |
+| **AI Providers** | **Mesh API** (primary), **Groq** (fallback), offline mock; **OpenAI** embeddings only | Inference and embeddings |
 | **Payments** | **Stripe** + **Razorpay** | Global and Indian subscription billing |
 | **Observability** | **Sentry** + **Winston** | Exception tracking and structured logging |
 

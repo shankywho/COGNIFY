@@ -23,7 +23,7 @@ Cognify is a multi-tenant AI operations platform where users upload proprietary 
 
 ## Decision
 We adopted **Option C**:
-- **Co-located Storage**: Vector embeddings (1536-dimensional via `text-embedding-3-small`) and document metadata reside in the `embeddings` table alongside `File` and `Workspace` entities.
+- **Co-located Storage**: Vector embeddings (1536-dimensional via OpenAI `text-embedding-ada-002`, or an offline feature-hashing fallback without a key) and document metadata reside in the `embeddings` table alongside `File` and `Workspace` entities.
 - **SQL-Enforced Multi-Tenancy**: All retrieval queries enforce `WHERE workspace_id = $workspaceId` at the SQL query planner level. Cross-tenant leakage is mathematically impossible without breaking PostgreSQL row visibility.
 - **Hybrid Search via Reciprocal Rank Fusion (RRF)**:
   - Dense search evaluates cosine distance using the `pgvector` operator `<=>`.
@@ -34,7 +34,7 @@ We adopted **Option C**:
 
 ```mermaid
 flowchart TD
-    Query["User Prompt / Agent Step Query"] --> Embed["Generate 1536d Vector (OpenAI)"]
+    Query["User Prompt / Agent Step Query"] --> Embed["Generate 1536d Vector (OpenAI or offline hashing)"]
     
     subgraph PostgreSQL ["PostgreSQL 16 (Single ACID Boundary)"]
         Embed --> DenseSearch["pgvector Dense Search\n(Cosine Distance <=>)"]

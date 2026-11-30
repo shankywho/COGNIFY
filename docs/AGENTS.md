@@ -12,7 +12,7 @@ sequenceDiagram
     participant Router as Autonomous Agent
     participant Memory as Hybrid Vector Memory
     participant Breaker as LLM Circuit Breaker
-    participant LLM as Model Provider (Groq / Mesh / OpenAI)
+    participant LLM as Model Provider (Mesh, fallback Groq)
 
     User->>Router: Task prompt + workspace context
     Router->>Router: Detect agent type (code, research, business, analytics, general)
@@ -49,7 +49,7 @@ Specialized agents inherit from a unified base interface (`base.agent.ts`) with 
 ## Hybrid Retrieval-Augmented Generation (RAG)
 
 1. **Document Ingestion**: Files uploaded via `/api/files` are parsed (`fileParser.service.ts`) and enqueued to the dedicated `doc-ingest` queue.
-2. **Chunking & Embeddings**: Content chunks are embedded into 1536-dimensional vectors using OpenAI `text-embedding-3-small`.
+2. **Chunking & Embeddings**: Content chunks are embedded into 1536-dimensional vectors using OpenAI `text-embedding-ada-002` when `OPENAI_API_KEY` is set, otherwise an offline feature-hashing embedding (lexical similarity only).
 3. **Hybrid Search & Reciprocal Rank Fusion**:
    - **Vector Similarity**: Cosine distance using `pgvector` HNSW index (`embedding <=> $1`).
    - **Lexical Search**: PostgreSQL full-text search using `to_tsvector` and `websearch_to_tsquery`.
