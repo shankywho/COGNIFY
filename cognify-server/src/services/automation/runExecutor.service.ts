@@ -420,6 +420,8 @@ export const runExecutor = {
           latencyMs,
           promptTokens: result.promptTokens || 0,
           completionTokens: result.completionTokens || 0,
+          model: result.model ?? null,
+          costUsd: result.costUsd ?? null,
           completedAt: new Date(),
         },
       });
@@ -624,12 +626,11 @@ export const runExecutor = {
   async totals(runId: string) {
     const agg = await prisma.runStep.aggregate({
       where: { runId, status: "COMPLETED" },
-      _sum: { promptTokens: true, completionTokens: true },
+      _sum: { promptTokens: true, completionTokens: true, costUsd: true },
     });
-    const promptTokens = agg._sum.promptTokens ?? 0;
-    const completionTokens = agg._sum.completionTokens ?? 0;
-    const totalTokens = promptTokens + completionTokens;
-    const totalCostUsd = (promptTokens * 0.0015 + completionTokens * 0.002) / 1000;
+    const totalTokens = (agg._sum.promptTokens ?? 0) + (agg._sum.completionTokens ?? 0);
+    // Sum of per-step costs from llmCostUsd; steps on unpriced models add nothing.
+    const totalCostUsd = agg._sum.costUsd ?? 0;
     return { totalTokens, totalCostUsd };
   },
 

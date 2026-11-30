@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { AIProvider } from "./base.providers";
+import { AIProvider, LLMRequest, LLMResult, estimateTokenCount } from "./base.providers";
 
 /**
  * Deterministic offline provider. Used for the guest demo, local dev without
@@ -13,6 +13,17 @@ export class MockProvider implements AIProvider {
       await new Promise((resolve) => setTimeout(resolve, this.latencyMs));
     }
     return mockCompletion(prompt);
+  }
+
+  async complete(prompt: string, _req: LLMRequest = {}): Promise<LLMResult> {
+    const text = await this.generateResponse(prompt);
+    return {
+      text,
+      promptTokens: estimateTokenCount(prompt),
+      completionTokens: estimateTokenCount(text),
+      model: "mock",
+      usageEstimated: true,
+    };
   }
 }
 

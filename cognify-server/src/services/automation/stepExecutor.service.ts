@@ -2,7 +2,7 @@ import { httpClient as axios } from "../../config/httpAgent";
 import { z } from "zod";
 import { actionDispatcher } from "../integrations/actionDispatcher.service";
 import { autonomousAgent } from "../ai/agents/autonomous.agent";
-import { estimateTokens } from "../../utils/cost";
+import { llmCostUsd } from "../../utils/cost";
 import { sideEffects } from "./sideEffects.service";
 import { logger } from "../../config/logger";
 
@@ -53,6 +53,9 @@ export interface StepExecutionResult {
   outputJson?: any;
   promptTokens: number;
   completionTokens: number;
+  /** For LLM steps: model used and its cost (null when the model has no known price). */
+  model?: string;
+  costUsd?: number | null;
 }
 
 /** Expand variables like {{input}} inside string configurations */
@@ -239,10 +242,11 @@ export const stepExecutor = {
         const expandedPrompt = expandVariables(prompt || "{{input}}", inputContext);
 
         logger.info(`Running AI agent step: ${agentType || "autonomous"} (length=${expandedPrompt.length})`);
-        const promptTokens = estimateTokens(expandedPrompt);
+        const llmOptions = { model: node.config.model, temperature: node.config.temperature };
 
-        let result = await autonomousAgent.run(expandedPrompt, userId, workspaceId, agentType);
-        let completionTokens = estimateTokens(result.response);
+        let result = await autonomousAgent.run(expandedPrompt, userId, workspaceId, agentType, llmOptions);
+        let promptTokens = result.usage.promptTokens;
+        let completionTokens = result.usage.completionTokens;
         let parsedOutputJson: any = null;
 
         // Structured output verification via Zod if schema specified
@@ -275,8 +279,9 @@ ${result.response}
 
 Fix the output. Return ONLY a valid JSON object matching the required structure, with no markdown fences, no formatting, and no commentary.`;
 
-            const repairResult = await autonomousAgent.run(repairPrompt, userId, workspaceId);
-            completionTokens += estimateTokens(repairResult.response);
+            const repairResult = await autonomousAgent.run(repairPrompt, userId, workspaceId, undefined, llmOptions);
+            promptTokens += repairResult.usage.promptTokens;
+            completionTokens += repairResult.usage.completionTokens;
 
             try {
               const repairedJsonString = extractJsonString(repairResult.response);
@@ -297,6 +302,8 @@ Fix the output. Return ONLY a valid JSON object matching the required structure,
           outputJson: parsedOutputJson || { text: result.response },
           promptTokens,
           completionTokens,
+          model: result.usage.model,
+          costUsd: llmCostUsd(result.usage.model, promptTokens, completionTokens),
         };
       }
 

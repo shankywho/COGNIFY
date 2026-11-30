@@ -31,3 +31,22 @@ export function calculateCost(
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
+
+/**
+ * Per-model list prices in USD per 1M tokens (input, output), as published by
+ * the provider. Mesh is billed by Mesh; for its gpt-4o models the OpenAI list
+ * price is used as an approximation. Unknown models return null, never a guess.
+ */
+const LLM_PRICES_PER_1M: Record<string, { input: number; output: number }> = {
+  "groq:llama-3.3-70b-versatile": { input: 0.59, output: 0.79 },
+  "groq:llama-3.1-8b-instant": { input: 0.05, output: 0.08 },
+  "mesh:gpt-4o": { input: 2.5, output: 10.0 },
+  "mesh:gpt-4o-mini": { input: 0.15, output: 0.6 },
+  mock: { input: 0, output: 0 },
+};
+
+export function llmCostUsd(model: string, promptTokens: number, completionTokens: number): number | null {
+  const price = LLM_PRICES_PER_1M[model];
+  if (!price) return null;
+  return Number(((promptTokens * price.input + completionTokens * price.output) / 1_000_000).toFixed(8));
+}

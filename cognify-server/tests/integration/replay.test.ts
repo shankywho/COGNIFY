@@ -46,6 +46,8 @@ describe("replay from the failed step", () => {
     assert.equal(s.summarize.outputText, firstSteps.summarize.outputText);
     assert.equal(s.format.status, "COMPLETED");
     assert.equal(s.draft.status, "COMPLETED");
+    assert.equal(s.draft.model, "mock", "AI steps record the model that answered");
+    assert.equal(s.draft.costUsd, 0);
     assert.equal(probe.calls.summarize, 1, "the LLM step ran only in the original run");
 
     const replayRun = await prisma.workflowRun.findUnique({ where: { id: replay.runId } });

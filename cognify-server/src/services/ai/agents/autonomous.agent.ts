@@ -1,6 +1,7 @@
 import { vectorMemoryService } from "../vectorMemory.service";
 import { toolRegistry } from "../tools/toolRegistry";
-import { llmGateway } from "../circuitBreaker";
+import { llmGateway, CompleteOptions } from "../circuitBreaker";
+import { LLMResult } from "../providers/base.providers";
 import { logger } from "../../../config/logger";
 
 export type AgentType = "code" | "research" | "business" | "analytics" | "general";
@@ -15,6 +16,8 @@ export interface AgentExecutionResult {
   response: string;
   steps: AgentStep[];
   agentType: AgentType;
+  /** Token usage and model of the LLM call that produced the response. */
+  usage: Omit<LLMResult, "text">;
 }
 
 const PERSONA_PROMPTS: Record<AgentType, string> = {
@@ -127,7 +130,8 @@ export const autonomousAgent = {
     input: string,
     userId: string,
     workspaceId?: string,
-    forcedAgentType?: string
+    forcedAgentType?: string,
+    llmOptions: CompleteOptions = {}
   ): Promise<AgentExecutionResult> {
     const steps: AgentStep[] = [];
 
@@ -172,8 +176,8 @@ ${JSON.stringify(result, null, 2)}
 User Request:
 ${input}`;
 
-        const response = await llmGateway.generate(prompt);
-        return { steps, response, agentType };
+        const { text: response, ...usage } = await llmGateway.complete(prompt, llmOptions);
+        return { steps, response, agentType, usage };
       } catch (toolErr: any) {
         logger.warn(`Tool execution error: ${toolErr.message || toolErr}`);
       }
@@ -186,8 +190,8 @@ ${input}`;
 ${context ? `Workspace Context:\n${context}\n` : ""}User Request:
 ${input}`;
 
-    const response = await llmGateway.generate(finalPrompt);
+    const { text: response, ...usage } = await llmGateway.complete(finalPrompt, llmOptions);
 
-    return { steps, response, agentType };
+    return { steps, response, agentType, usage };
   },
 };

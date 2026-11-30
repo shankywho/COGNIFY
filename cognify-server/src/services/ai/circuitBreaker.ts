@@ -1,6 +1,30 @@
 import { logger } from "../../config/logger";
-import { createProviders } from "./providers";
-import { AIProvider } from "./providers/base.providers";
+import { createProviders, isMockLLM } from "./providers";
+import { AIProvider, LLMRequest, LLMResult, estimateTokenCount } from "./providers/base.providers";
+import { GroqProvider } from "./providers/groq.provider";
+import { MeshProvider } from "./providers/mesh.provider";
+import { MockProvider } from "./providers/mock.provider";
+import { parseModelSpec } from "./providers/modelSpec";
+import { env } from "../../config/env";
+
+/** Calls provider.complete, or wraps generateResponse with estimated usage. */
+async function completeWith(provider: AIProvider, prompt: string, req?: LLMRequest): Promise<LLMResult> {
+  if (provider.complete) return provider.complete(prompt, req);
+  const text = await provider.generateResponse(prompt);
+  return {
+    text,
+    promptTokens: estimateTokenCount(prompt),
+    completionTokens: estimateTokenCount(text),
+    model: "unknown",
+    usageEstimated: true,
+  };
+}
+
+export interface CompleteOptions {
+  /** Model spec: "default", "mock", "groq:<model>" or "mesh:<model>". */
+  model?: string;
+  temperature?: number;
+}
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
@@ -163,18 +187,51 @@ export class LLMGateway {
   }
 
   async generate(prompt: string): Promise<string> {
+    return (await this.complete(prompt)).text;
+  }
+
+  private explicit = new Map<string, { provider: AIProvider; breaker: CircuitBreaker }>();
+
+  /**
+   * Text plus token usage. "default" goes primary -> fallback through the
+   * breakers; "mock" and "<provider>:<model>" go to that provider only, so an
+   * eval of a pinned model never silently runs on a different one.
+   */
+  async complete(prompt: string, opts: CompleteOptions = {}): Promise<LLMResult> {
+    const spec = parseModelSpec(opts.model);
+    const req: LLMRequest = { temperature: opts.temperature };
+
+    if (spec.kind === "mock") return new MockProvider().complete(prompt, req);
+    if (spec.kind === "provider") {
+      const keyMissing = spec.provider === "groq" ? !env.GROQ_API_KEY : !env.MESH_API_KEY;
+      if (keyMissing || env.LLM_PROVIDER === "mock") {
+        throw new Error(`Model ${opts.model} needs ${spec.provider.toUpperCase()}_API_KEY (and LLM_PROVIDER not set to mock)`);
+      }
+      let entry = this.explicit.get(spec.provider);
+      if (!entry) {
+        entry = {
+          provider: spec.provider === "groq" ? new GroqProvider() : new MeshProvider(),
+          breaker: new CircuitBreaker({ name: `LLM:${spec.provider}`, failureThreshold: 5, resetTimeoutMs: 30000, requestTimeoutMs: 25000 }),
+        };
+        this.explicit.set(spec.provider, entry);
+      }
+      const { provider, breaker } = entry;
+      return breaker.execute(() => completeWith(provider, prompt, { ...req, model: spec.model }));
+    }
+
     try {
-      return await this.primaryBreaker.execute(() =>
-        this.primaryProvider.generateResponse(prompt)
-      );
+      return await this.primaryBreaker.execute(() => completeWith(this.primaryProvider, prompt, req));
     } catch (primaryErr: any) {
       logger.warn(
         `Primary LLM provider failed or breaker OPEN (${primaryErr.message}). Routing request to fallback provider...`
       );
-      return await this.fallbackBreaker.execute(() =>
-        this.fallbackProvider.generateResponse(prompt)
-      );
+      return await this.fallbackBreaker.execute(() => completeWith(this.fallbackProvider, prompt, req));
     }
+  }
+
+  /** True when "default" routing runs on the offline mock. */
+  usesMockByDefault(): boolean {
+    return isMockLLM();
   }
 }
 
