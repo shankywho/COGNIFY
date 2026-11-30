@@ -18,6 +18,7 @@ import promptRoutes from './routes/prompts.routes';
 import integrationRoutes from './routes/integrations.routes';
 import commentsRoutes from './routes/comments.routes';
 import workflowsRoutes from './routes/workflows.routes';
+import evalsRoutes from './routes/evals.routes';
 
 import compression from 'compression';
 import { errorHandler } from './middleware/errorHandler.middleware';
@@ -68,6 +69,7 @@ app.use('/api/prompts', promptRoutes);
 app.use('/api/integrations', integrationRoutes);
 app.use('/api/comments', commentsRoutes);
 app.use('/api/workflows', workflowsRoutes);
+app.use('/api/evals', evalsRoutes);
 
 
 app.get('/', (req, res) => {
