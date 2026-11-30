@@ -97,7 +97,7 @@ export const workspaceAccess = async (
     }
 
     const workspaceId =
-      (req.body.workspace_id as string) ||
+      (req.body?.workspace_id as string) ||
       (req.query.workspace_id as string) ||
       (req.params.workspaceId as string) ||
       (req.params.workspace_id as string);
