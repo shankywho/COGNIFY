@@ -32,13 +32,14 @@ export const closeAllWorkers = async (): Promise<void> => {
 };
 
 /**
- * Dynamically loads and initializes all BullMQ background workers (ai, workflow, docIngest).
+ * Dynamically loads and initializes all BullMQ background workers (ai, workflow, docIngest, eval).
  */
 export const initAllWorkers = async (): Promise<void> => {
   logger.info("Initializing BullMQ background workers...");
   await import("./workers/ai.worker");
   await import("./workers/workflow.worker");
   await import("./workers/docIngest.worker");
+  await import("./workers/eval.worker");
   logger.info(`Registered ${activeWorkers.size} BullMQ worker(s) successfully.`);
 };
 

@@ -102,9 +102,11 @@ export const creditLedgerService = {
    */
   async reserveCredits(
     workspaceId: string,
-    runId: string,
+    runId: string | null,
     amount: number,
-    referenceId: string
+    referenceId: string,
+    /** COMMIT charges outright (no later settle), e.g. for eval runs. */
+    type: "RESERVE" | "COMMIT" = "RESERVE"
   ) {
     if (amount <= 0) return null;
 
@@ -142,14 +144,14 @@ export const creditLedgerService = {
         data: {
           workspaceId,
           runId,
-          type: "RESERVE",
+          type,
           amount,
           referenceId,
         },
       });
 
       logger.info(
-        `Reserved ${amount} credits for run ${runId} in workspace ${workspaceId}. Remaining: ${updated[0].credit_balance}`
+        `${type === "COMMIT" ? "Charged" : "Reserved"} ${amount} credits for run ${runId} in workspace ${workspaceId}. Remaining: ${updated[0].credit_balance}`
       );
       return record;
     });
@@ -274,6 +276,19 @@ export const creditLedgerService = {
         `Refunded full reservation of ${reservedAmount} credits for run ${runId}`
       );
       return record;
+    });
+  },
+
+  /** Returns credits from a charge that was not used (idempotent via referenceId). */
+  async refundCharge(workspaceId: string, amount: number, referenceId: string) {
+    if (amount <= 0) return null;
+    return prisma.$transaction(async (tx) => {
+      const existing = await tx.creditLedger.findUnique({ where: { referenceId } });
+      if (existing) return existing;
+      await tx.$queryRaw`
+        UPDATE workspaces SET credit_balance = credit_balance + ${amount} WHERE id = ${workspaceId}
+      `;
+      return tx.creditLedger.create({ data: { workspaceId, type: "REFUND", amount, referenceId } });
     });
   },
 
