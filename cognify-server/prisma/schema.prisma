@@ -47,7 +47,10 @@ model Workspace {
   embeddings      Embedding[]
   messages        Message[]
   team_workspaces TeamWorkspace[]
+  prompts         Prompt[]
   prompt_versions PromptVersion[]
+  eval_datasets   EvalDataset[]
+  eval_runs       EvalRun[]
   workflows       Workflow[]
   workflow_runs   WorkflowRun[]
   credit_ledgers  CreditLedger[]
@@ -200,13 +203,34 @@ model TeamWorkspace {
   @@index([workspace_id])
 }
 
+/// A named prompt; its versions are what evals run and AI nodes can pin.
+model Prompt {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  created_at  DateTime @default(now())
+
+  workspace_id String
+  workspace    Workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+  versions PromptVersion[]
+
+  @@unique([workspace_id, name])
+  @@map("prompts")
+}
+
 model PromptVersion {
-  id         String   @id @default(uuid())
-  version    Int
-  title      String
-  content    String
-  diff       String?
-  created_at DateTime @default(now())
+  id          String   @id @default(uuid())
+  version     Int
+  title       String
+  content     String   // template; {{input}} is replaced by the case or step input
+  diff        String?
+  model       String   @default("default") // "default", "mock", "groq:<model>" or "mesh:<model>"
+  temperature Float    @default(0.2)
+  created_at  DateTime @default(now())
+
+  prompt_id String
+  prompt    Prompt @relation(fields: [prompt_id], references: [id], onDelete: Cascade)
 
   workspace_id String
   workspace    Workspace @relation(fields: [workspace_id], references: [id])
@@ -214,9 +238,115 @@ model PromptVersion {
   user_id String
   user    User @relation(fields: [user_id], references: [id])
 
-  @@unique([workspace_id, version])
+  eval_runs EvalRun[]
+
+  @@unique([prompt_id, version])
+  @@index([workspace_id])
   @@map("prompt_versions")
 }
+
+/// A set of inputs with expected outputs and/or grading criteria.
+model EvalDataset {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  created_at  DateTime @default(now())
+
+  workspace_id String
+  workspace    Workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+  cases EvalCase[]
+  runs  EvalRun[]
+
+  @@index([workspace_id])
+  @@map("eval_datasets")
+}
+
+model EvalCase {
+  id         String   @id @default(uuid())
+  input      String
+  expected   String?
+  criteria   Json?    // string[] used by the rubric scorer
+  created_at DateTime @default(now())
+
+  dataset_id String
+  dataset    EvalDataset @relation(fields: [dataset_id], references: [id], onDelete: Cascade)
+
+  results EvalResult[]
+
+  @@index([dataset_id])
+  @@map("eval_cases")
+}
+
+enum EvalRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+/// One prompt version run against one dataset with one scorer.
+model EvalRun {
+  id                String        @id @default(uuid())
+  scorer            String        // exact_match | llm_judge | rubric
+  status            EvalRunStatus @default(PENDING)
+  model             String        // model actually used for generation
+  judge_model       String?
+  mean_score        Float?
+  pass_rate         Float?
+  scored_cases      Int           @default(0)
+  total_cases       Int           @default(0)
+  p50_latency_ms    Int?
+  p95_latency_ms    Int?
+  prompt_tokens     Int           @default(0)
+  completion_tokens Int           @default(0)
+  cost_usd          Float         @default(0)
+  judge_cost_usd    Float         @default(0)
+  usage_estimated   Boolean       @default(false) // true when tokens were estimated (mock provider)
+  error             String?
+  created_at        DateTime      @default(now())
+  started_at        DateTime?
+  completed_at      DateTime?
+
+  workspace_id String
+  workspace    Workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+  dataset_id String
+  dataset    EvalDataset @relation(fields: [dataset_id], references: [id], onDelete: Cascade)
+
+  prompt_version_id String
+  prompt_version    PromptVersion @relation(fields: [prompt_version_id], references: [id], onDelete: Cascade)
+
+  results EvalResult[]
+
+  @@index([workspace_id, created_at])
+  @@index([prompt_version_id])
+  @@map("eval_runs")
+}
+
+model EvalResult {
+  id                String   @id @default(uuid())
+  output            String?
+  score             Float?   // null = not scored (judge unavailable or failed)
+  passed            Boolean?
+  latency_ms        Int?
+  prompt_tokens     Int      @default(0)
+  completion_tokens Int      @default(0)
+  cost_usd          Float    @default(0)
+  judge_reasoning   String?
+  error             String?
+  created_at        DateTime @default(now())
+
+  eval_run_id String
+  eval_run    EvalRun @relation(fields: [eval_run_id], references: [id], onDelete: Cascade)
+
+  case_id String
+  case    EvalCase @relation(fields: [case_id], references: [id], onDelete: Cascade)
+
+  @@unique([eval_run_id, case_id])
+  @@map("eval_results")
+}
+
 
 enum TeamRole {
   ADMIN
@@ -325,6 +455,8 @@ model RunStep {
   latencyMs        Int?          @map("latency_ms")
   promptTokens     Int?          @map("prompt_tokens")
   completionTokens Int?          @map("completion_tokens")
+  model            String?       // LLM that produced the output, for AI steps
+  costUsd          Float?        @map("cost_usd")
   error            String?
   startedAt        DateTime?     @map("started_at")
   completedAt      DateTime?     @map("completed_at")

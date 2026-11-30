@@ -103,3 +103,27 @@ export async function stepsOf(runId: string) {
   const rows = await prisma.runStep.findMany({ where: { runId } });
   return Object.fromEntries(rows.map((s) => [s.nodeId, s]));
 }
+
+/** Starts the Express app on a random port for HTTP-level tests. */
+export async function startApi() {
+  const http = await import("node:http");
+  const jwt = (await import("jsonwebtoken")).default;
+  const { env } = await import("../../src/config/env");
+  const app = (await import("../../src/app")).default;
+  const server = http.createServer(app);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
+  const call = async (userId: string, method: string, path: string, body?: unknown) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        authorization: `Bearer ${jwt.sign({ userId }, env.JWT_SECRET)}`,
+        "content-type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  };
+  return { call, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
