@@ -1,69 +1,103 @@
+# Full local stack: Postgres (pgvector), Redis, migrate+seed, API, worker, web.
+#   docker compose up --build
+# Web: http://localhost:5173   API: http://localhost:3000
+#
+# Secrets below are local-development values only. Do not reuse them anywhere else.
+
+x-server-env: &server-env
+  DATABASE_URL: postgresql://postgres:password@postgres:5432/cognify
+  DIRECT_URL: postgresql://postgres:password@postgres:5432/cognify
+  REDIS_HOST: redis
+  JWT_SECRET: dev_only_jwt_secret_change_me
+  VAULT_MASTER_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+  CLIENT_URL: http://localhost:5173
+  NODE_ENV: development
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+
 services:
   postgres:
-    image: postgres:16
-    container_name: cognify-postgres
-    restart: always
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
       POSTGRES_DB: cognify
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cognify"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   redis:
-    image: redis:7
-    container_name: cognify-redis
-    restart: always
+    image: redis:7-alpine
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: apply migrations (incl. pgvector extension + indexes), then seed demo data.
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.server
+      target: build
+    environment: *server-env
+    command: sh -c "npx prisma migrate deploy && npm run db:seed"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   server:
     build:
       context: .
       dockerfile: docker/Dockerfile.server
-    container_name: cognify-server
-    restart: always
-    ports:
-      - "3000:3000"
-    depends_on:
-      - postgres
-      - redis
+      target: runtime
+    restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://postgres:password@postgres:5432/cognify
-      JWT_SECRET: dev_jwt_secret_key_12345
-      REDIS_HOST: redis
-      PORT: 3000
-      NODE_ENV: development
-      CLIENT_URL: http://localhost:5173
+      <<: *server-env
       SERVICE_ROLE: api
+      PORT: "3000"
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   worker:
     build:
       context: .
       dockerfile: docker/Dockerfile.server
-    container_name: cognify-worker
-    restart: always
-    depends_on:
-      - postgres
-      - redis
+      target: runtime
+    restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://postgres:password@postgres:5432/cognify
-      JWT_SECRET: dev_jwt_secret_key_12345
-      REDIS_HOST: redis
-      PORT: 3001
-      NODE_ENV: development
+      <<: *server-env
       SERVICE_ROLE: worker
+      PORT: "3001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   web:
     build:
       context: .
       dockerfile: docker/Dockerfile.web
-    container_name: cognify-web
-    restart: always
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-3000}/api
+    restart: unless-stopped
     ports:
-      - "5173:80"
+      - "${WEB_PORT:-5173}:80"
     depends_on:
       - server
 

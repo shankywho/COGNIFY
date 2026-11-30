@@ -1,31 +1,34 @@
-FROM node:20-alpine AS builder
+# Builds the Cognify API/worker image from the npm workspace root.
+# Build context: repository root.
 
+# ---- build: full deps, Prisma client, compiled dist/ ----
+# This stage is also the `migrate` target used by docker-compose,
+# because it has the Prisma CLI and tsx needed for migrate + seed.
+FROM node:20-alpine AS build
 WORKDIR /app
+RUN apk add --no-cache openssl
+COPY package.json package-lock.json ./
+COPY cognify-server/package.json ./cognify-server/
+COPY cognify-client/package.json ./cognify-client/
+RUN npm ci --workspace=cognify-server --include-workspace-root
+COPY cognify-server ./cognify-server
+RUN npx prisma generate --schema=cognify-server/prisma/schema.prisma \
+ && npm run build --workspace=cognify-server
+WORKDIR /app/cognify-server
 
-# Copy root workspace configurations
-COPY package.json ./
-COPY server/package*.json ./server/
-COPY database ./database
-
-# Install dependencies and build
-RUN npm install
-RUN cd server && npx prisma generate --schema=../database/schema.prisma
-COPY server ./server
-RUN npm run build:server
-
-# Production runtime stage
-FROM node:20-alpine AS runner
+# ---- runtime: production deps + compiled output only ----
+FROM node:20-alpine AS runtime
 WORKDIR /app
-
+RUN apk add --no-cache openssl
 ENV NODE_ENV=production
-COPY package.json ./
-COPY server/package*.json ./server/
-COPY database ./database
-
-RUN npm install --omit=dev
-RUN cd server && npx prisma generate --schema=../database/schema.prisma
-COPY --from=builder /app/server/dist ./server/dist
-
+COPY package.json package-lock.json ./
+COPY cognify-server/package.json ./cognify-server/
+COPY cognify-client/package.json ./cognify-client/
+RUN npm ci --omit=dev --workspace=cognify-server --include-workspace-root \
+ && npm cache clean --force
+COPY cognify-server/prisma ./cognify-server/prisma
+RUN npx prisma generate --schema=cognify-server/prisma/schema.prisma
+COPY --from=build /app/cognify-server/dist ./cognify-server/dist
+WORKDIR /app/cognify-server
 EXPOSE 3000
-
-CMD ["npm", "run", "dev:server"]
+CMD ["node", "dist/server.js"]
