@@ -345,7 +345,7 @@ export const runExecutor = {
       } catch (err: any) {
         const message = err?.message || "Step execution failed";
         const latencyMs = Date.now() - started;
-        const final = attempt >= lastAttempt;
+        const final = attempt >= lastAttempt || err?.retryable === false;
         await prisma.runStep.update({
           where: { id: step.id },
           data: { status: "FAILED", error: message, latencyMs, completedAt: new Date() },

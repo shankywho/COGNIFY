@@ -3,6 +3,7 @@ import { z } from "zod";
 import { actionDispatcher } from "../integrations/actionDispatcher.service";
 import { autonomousAgent } from "../ai/agents/autonomous.agent";
 import { estimateTokens } from "../../utils/cost";
+import { sideEffects } from "./sideEffects.service";
 import { logger } from "../../config/logger";
 
 export interface WorkflowNode {
@@ -203,11 +204,16 @@ export const stepExecutor = {
           }
         }
 
+        // Same key on every retry of this step, so the receiver can deduplicate.
+        const requestHeaders = meta.idempotencyKey
+          ? { "Idempotency-Key": meta.idempotencyKey, ...headers }
+          : headers;
+
         logger.info(`HTTP Node making ${method} request to ${expandedUrl}`);
         const response = await axios({
           url: expandedUrl,
           method,
-          headers,
+          headers: requestHeaders,
           data: requestBody,
           timeout: timeoutMs,
           validateStatus: (status) => status < 500,
@@ -300,12 +306,18 @@ Fix the output. Return ONLY a valid JSON object matching the required structure,
         if (!actionType) {
           throw new Error("Action node missing actionType in config");
         }
-        const result = await actionDispatcher.dispatch({
-          actionType,
-          config: node.config,
-          inputContext,
-          workspaceId,
-        });
+        const send = () =>
+          actionDispatcher.dispatch({
+            actionType,
+            config: node.config,
+            inputContext,
+            workspaceId,
+          });
+        // Slack/Notion/Sheets cannot deduplicate, so guard them at most once per step.
+        const result =
+          meta.idempotencyKey && meta.runId
+            ? await sideEffects.once(meta.idempotencyKey, meta.runId, node.id, send)
+            : await send();
 
         return {
           output: result.output,
