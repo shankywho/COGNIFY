@@ -15,15 +15,18 @@ export const DEFAULT_PROMPT_NAME = "Default prompt";
 
 /**
  * Prompt the request refers to: ?promptId= / body.promptId when given (must be
- * in this workspace), otherwise the workspace's "Default prompt", created on
- * first use. Returns null if a given promptId is not in the workspace.
+ * in this workspace), otherwise the workspace's "Default prompt". Only saving
+ * a version (create: true) creates the default prompt; reads never write.
+ * Returns null when there is no such prompt.
  */
-async function resolvePrompt(workspaceId: string, promptId?: string) {
+async function resolvePrompt(workspaceId: string, promptId?: string, opts: { create?: boolean } = {}) {
   if (promptId) {
     return prisma.prompt.findFirst({ where: { id: promptId, workspace_id: workspaceId } });
   }
+  const where = { workspace_id_name: { workspace_id: workspaceId, name: DEFAULT_PROMPT_NAME } };
+  if (!opts.create) return prisma.prompt.findUnique({ where });
   return prisma.prompt.upsert({
-    where: { workspace_id_name: { workspace_id: workspaceId, name: DEFAULT_PROMPT_NAME } },
+    where,
     create: { workspace_id: workspaceId, name: DEFAULT_PROMPT_NAME },
     update: {},
   });
@@ -71,8 +74,12 @@ router.post("/:workspaceId/prompts", authMiddleware, workspaceAccess, async (req
 router.get("/:workspaceId", authMiddleware, workspaceAccess, async (req, res) => {
   try {
     const workspaceId = req.params.workspaceId as string;
-    const prompt = await resolvePrompt(workspaceId, promptIdFrom(req));
-    if (!prompt) return res.status(404).json({ message: "Prompt not found" });
+    const promptId = promptIdFrom(req);
+    const prompt = await resolvePrompt(workspaceId, promptId);
+    if (!prompt) {
+      // No default prompt yet just means no versions; an unknown promptId is a 404.
+      return promptId ? res.status(404).json({ message: "Prompt not found" }) : res.json([]);
+    }
 
     const versions = await prisma.promptVersion.findMany({
       where:   { prompt_id: prompt.id },
@@ -102,7 +109,7 @@ router.post("/:workspaceId", authMiddleware, workspaceAccess, async (req, res) =
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
       return res.status(400).json({ message: "temperature must be between 0 and 2" });
 
-    const prompt = await resolvePrompt(workspaceId, promptIdFrom(req));
+    const prompt = await resolvePrompt(workspaceId, promptIdFrom(req), { create: true });
     if (!prompt) return res.status(404).json({ message: "Prompt not found" });
 
     const latest = await prisma.promptVersion.findFirst({

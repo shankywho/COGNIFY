@@ -1,5 +1,6 @@
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { prisma } from "../../src/config/db";
 import { resetState, createFixture, closeConnections, node, startApi } from "./helpers";
 
 describe("prompts API: named prompts with model per version", () => {
@@ -40,9 +41,15 @@ describe("prompts API: named prompts with model per version", () => {
     assert.equal(rollback.model, "groq:llama-3.3-70b-versatile", "rollback keeps the model");
   });
 
-  test("without promptId the workspace's default prompt is used", async () => {
+  // Regression: GET created a "Default prompt" row on read.
+  test("without promptId the workspace's default prompt is used, created only on first save", async () => {
     const fx = await createFixture({ nodes: [node("t", "trigger")], edges: [] });
     const ws = fx.workspace.id;
+    assert.deepEqual((await api.call(fx.user.id, "GET", `/prompts/${ws}`)).body, []);
+    assert.equal((await api.call(fx.user.id, "GET", `/prompts/${ws}/diff/1/2`)).status, 404);
+    assert.equal(await prisma.prompt.count({ where: { workspace_id: ws } }), 0, "reads do not write");
+    assert.equal((await api.call(fx.user.id, "GET", `/prompts/${ws}?promptId=nope`)).status, 404);
+
     await api.call(fx.user.id, "POST", `/prompts/${ws}`, { title: "a", content: "A" });
     const versions = (await api.call(fx.user.id, "GET", `/prompts/${ws}`)).body;
     assert.equal(versions.length, 1);
