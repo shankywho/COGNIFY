@@ -15,6 +15,8 @@ x-server-env: &server-env
   LLM_PROVIDER: ${LLM_PROVIDER:-}
   GROQ_API_KEY: ${GROQ_API_KEY:-}
   MESH_API_KEY: ${MESH_API_KEY:-}
+  # Tracing: OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile tracing up
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
 services:
   postgres:
@@ -102,6 +104,16 @@ services:
       - "${WEB_PORT:-5173}:80"
     depends_on:
       - server
+
+
+  # Trace UI at http://localhost:16686. Only started with --profile tracing.
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    profiles: ["tracing"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "${JAEGER_UI_PORT:-16686}:16686"
 
 volumes:
   postgres_data:

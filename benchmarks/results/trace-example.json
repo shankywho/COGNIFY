@@ -1,0 +1,159 @@
+{
+  "runId": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+  "traceId": "6c98431f934696a9588bb14ece7da80b",
+  "spanCount": 11,
+  "services": [
+    "cognify-api",
+    "cognify-worker"
+  ],
+  "roots": [
+    {
+      "service": "cognify-api",
+      "name": "POST /api/workflows/:id/run",
+      "startMs": 0.0,
+      "durationMs": 96.3,
+      "attributes": {
+        "http.response.status_code": 202,
+        "http.route": "/api/workflows/:id/run"
+      },
+      "children": [
+        {
+          "service": "cognify-api",
+          "name": "request handler",
+          "startMs": 17.0,
+          "durationMs": 81.2,
+          "attributes": {
+            "http.route": "/api/workflows/:id/run"
+          },
+          "children": [
+            {
+              "service": "cognify-worker",
+              "name": "workflow.run",
+              "startMs": 102.0,
+              "durationMs": 569.7,
+              "attributes": {
+                "cognify.job_attempt": 1,
+                "cognify.run_id": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+                "cognify.run_status": "COMPLETED",
+                "cognify.workspace_id": "bench-workspace"
+              },
+              "children": [
+                {
+                  "service": "cognify-worker",
+                  "name": "step trigger",
+                  "startMs": 166.0,
+                  "durationMs": 1.5,
+                  "attributes": {
+                    "cognify.attempt": 1,
+                    "cognify.node_id": "trigger",
+                    "cognify.node_type": "triggerNode",
+                    "cognify.run_id": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+                    "gen_ai.usage.input_tokens": 0,
+                    "gen_ai.usage.output_tokens": 0
+                  }
+                },
+                {
+                  "service": "cognify-worker",
+                  "name": "step classify",
+                  "startMs": 173.0,
+                  "durationMs": 218.2,
+                  "attributes": {
+                    "cognify.attempt": 1,
+                    "cognify.node_id": "classify",
+                    "cognify.node_type": "aiNode",
+                    "cognify.run_id": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+                    "gen_ai.request.model": "mock",
+                    "gen_ai.usage.input_tokens": 68,
+                    "gen_ai.usage.output_tokens": 18
+                  },
+                  "children": [
+                    {
+                      "service": "cognify-worker",
+                      "name": "llm.complete",
+                      "startMs": 182.0,
+                      "durationMs": 209.1,
+                      "attributes": {
+                        "cognify.model_spec": "default",
+                        "gen_ai.response.model": "mock",
+                        "gen_ai.usage.input_tokens": 68,
+                        "gen_ai.usage.output_tokens": 18
+                      }
+                    }
+                  ]
+                },
+                {
+                  "service": "cognify-worker",
+                  "name": "step route",
+                  "startMs": 403.0,
+                  "durationMs": 1.0,
+                  "attributes": {
+                    "cognify.attempt": 1,
+                    "cognify.node_id": "route",
+                    "cognify.node_type": "conditionNode",
+                    "cognify.run_id": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+                    "gen_ai.usage.input_tokens": 0,
+                    "gen_ai.usage.output_tokens": 0
+                  }
+                },
+                {
+                  "service": "cognify-worker",
+                  "name": "step notify",
+                  "startMs": 412.0,
+                  "durationMs": 22.3,
+                  "attributes": {
+                    "cognify.attempt": 1,
+                    "cognify.node_id": "notify",
+                    "cognify.node_type": "http",
+                    "cognify.run_id": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+                    "gen_ai.usage.input_tokens": 0,
+                    "gen_ai.usage.output_tokens": 0
+                  },
+                  "children": [
+                    {
+                      "service": "cognify-worker",
+                      "name": "POST",
+                      "startMs": 421.0,
+                      "durationMs": 11.5,
+                      "attributes": {
+                        "http.response.status_code": 200
+                      }
+                    }
+                  ]
+                },
+                {
+                  "service": "cognify-worker",
+                  "name": "step draft",
+                  "startMs": 440.0,
+                  "durationMs": 207.6,
+                  "attributes": {
+                    "cognify.attempt": 1,
+                    "cognify.node_id": "draft",
+                    "cognify.node_type": "aiNode",
+                    "cognify.run_id": "c614cad1-f3a3-4d97-87cd-8f219db9a0f7",
+                    "gen_ai.request.model": "mock",
+                    "gen_ai.usage.input_tokens": 69,
+                    "gen_ai.usage.output_tokens": 19
+                  },
+                  "children": [
+                    {
+                      "service": "cognify-worker",
+                      "name": "llm.complete",
+                      "startMs": 443.0,
+                      "durationMs": 205.1,
+                      "attributes": {
+                        "cognify.model_spec": "default",
+                        "gen_ai.response.model": "mock",
+                        "gen_ai.usage.input_tokens": 69,
+                        "gen_ai.usage.output_tokens": 19
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

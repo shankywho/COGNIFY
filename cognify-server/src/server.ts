@@ -2,6 +2,8 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+// Before http/express are loaded, so their instrumentation applies.
+import { shutdownTracing } from "./config/tracing";
 import * as Sentry from "@sentry/node";
 import { env } from "./config/env";
 
@@ -187,6 +189,7 @@ const shutdown = async (signal: string) => {
 
     clearTimeout(forceExitTimeout);
     logger.info("Graceful shutdown completed successfully. Exiting.");
+    await shutdownTracing();
     process.exit(0);
   } catch (err: any) {
     logger.error(`Error during graceful shutdown: ${err.message || err}`, { stack: err.stack });

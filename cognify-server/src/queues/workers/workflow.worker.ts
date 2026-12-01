@@ -6,6 +6,7 @@ import { WORKFLOW_EXEC_QUEUE_NAME, WorkflowJobData } from "../workflowQueue";
 import { registerWorker } from "../workerRegistry";
 import { handleWorkflowTerminalFailure } from "../workflowDlq";
 import { requestContextStorage } from "../../middleware/requestContext";
+import { withSpan, extractTraceContext } from "../../config/tracing";
 
 /**
  * Thin BullMQ adapter: all run state is in Postgres, so a retried or stalled
@@ -15,10 +16,20 @@ import { requestContextStorage } from "../../middleware/requestContext";
 const worker = new Worker<WorkflowJobData>(
   WORKFLOW_EXEC_QUEUE_NAME,
   async (job: Job<WorkflowJobData>) => {
-    const { runId, userId, workspaceId, requestId, reservedCredits } = job.data;
+    const { runId, userId, workspaceId, requestId, reservedCredits, traceCarrier } = job.data;
     return requestContextStorage.run(
       { requestId: requestId || `job-${job.id}`, workspaceId, userId },
-      () => runExecutor.execute({ runId, reservedCredits })
+      () =>
+        withSpan(
+          "workflow.run",
+          { "cognify.run_id": runId, "cognify.workspace_id": workspaceId, "cognify.job_attempt": job.attemptsMade + 1 },
+          async (span) => {
+            const result = await runExecutor.execute({ runId, reservedCredits });
+            span.setAttribute("cognify.run_status", result.status);
+            return result;
+          },
+          extractTraceContext(traceCarrier)
+        )
     );
   },
   {

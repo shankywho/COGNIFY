@@ -3,6 +3,7 @@ import { workflowExecQueue } from "../../queues/workflowQueue";
 import { creditLedgerService, InsufficientCreditsError } from "../billing/creditLedger.service";
 import { buildGraph, descendants } from "./runExecutor.service";
 import { logger } from "../../config/logger";
+import { injectTraceContext } from "../../config/tracing";
 
 export class ServiceOverloadedError extends Error {
   readonly statusCode = 503;
@@ -191,6 +192,7 @@ export const workflowLifecycleService = {
         workspaceId: workflow.workspace_id,
         requestId,
         reservedCredits: RESERVED_CREDITS,
+        traceCarrier: injectTraceContext(),
       }
     );
 
@@ -325,6 +327,7 @@ export const workflowLifecycleService = {
         workspaceId: workflow.workspace_id,
         requestId,
         reservedCredits: REPLAY_RESERVED_CREDITS,
+        traceCarrier: injectTraceContext(),
       }
     );
 

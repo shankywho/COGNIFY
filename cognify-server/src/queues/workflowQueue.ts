@@ -12,6 +12,8 @@ export interface WorkflowJobData {
   fromNodeId?: string;
   cachedOutputs?: Record<string, any>;
   reservedCredits?: number;
+  /** W3C trace context of the request that enqueued the run (tracing only). */
+  traceCarrier?: Record<string, string>;
 }
 
 export const WORKFLOW_EXEC_QUEUE_NAME = "workflow-exec";

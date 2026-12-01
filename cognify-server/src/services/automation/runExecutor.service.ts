@@ -1,6 +1,7 @@
 import { Prisma, RunStep, RunStepStatus } from "@prisma/client";
 import { prisma } from "../../config/db";
 import { logger } from "../../config/logger";
+import { withSpan } from "../../config/tracing";
 import { creditLedgerService } from "../billing/creditLedger.service";
 import { runEventsService } from "../realtime/runEvents.service";
 import { stepExecutor, WorkflowNode } from "./stepExecutor.service";
@@ -388,10 +389,20 @@ export const runExecutor = {
       const started = Date.now();
       let result;
       try {
-        result = await withTimeout(
-          stepExecutor.executeStep(node, input, userId, ctx.workspaceId, { idempotencyKey, runId: ctx.runId }),
-          policy.timeoutMs,
-          node.id
+        result = await withSpan(
+          `step ${node.id}`,
+          { "cognify.run_id": ctx.runId, "cognify.node_id": node.id, "cognify.node_type": node.type, "cognify.attempt": attempt },
+          async (span) => {
+            const r = await withTimeout(
+              stepExecutor.executeStep(node, input, userId, ctx.workspaceId, { idempotencyKey, runId: ctx.runId }),
+              policy.timeoutMs,
+              node.id
+            );
+            if (r.model) span.setAttribute("gen_ai.request.model", r.model);
+            span.setAttribute("gen_ai.usage.input_tokens", r.promptTokens || 0);
+            span.setAttribute("gen_ai.usage.output_tokens", r.completionTokens || 0);
+            return r;
+          }
         );
       } catch (err: any) {
         const message = err?.message || "Step execution failed";

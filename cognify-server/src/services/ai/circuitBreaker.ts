@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger";
+import { withSpan } from "../../config/tracing";
 import { createProviders, isMockLLM, modelUnavailableReason } from "./providers";
 import { AIProvider, LLMRequest, LLMResult, estimateTokenCount } from "./providers/base.providers";
 import { GroqProvider } from "./providers/groq.provider";
@@ -197,6 +198,16 @@ export class LLMGateway {
    * eval of a pinned model never silently runs on a different one.
    */
   async complete(prompt: string, opts: CompleteOptions = {}): Promise<LLMResult> {
+    return withSpan("llm.complete", { "cognify.model_spec": opts.model ?? "default" }, async (span) => {
+      const result = await this.completeUntraced(prompt, opts);
+      span.setAttribute("gen_ai.response.model", result.model);
+      span.setAttribute("gen_ai.usage.input_tokens", result.promptTokens);
+      span.setAttribute("gen_ai.usage.output_tokens", result.completionTokens);
+      return result;
+    });
+  }
+
+  private async completeUntraced(prompt: string, opts: CompleteOptions): Promise<LLMResult> {
     const spec = parseModelSpec(opts.model);
     const req: LLMRequest = { temperature: opts.temperature };
 
