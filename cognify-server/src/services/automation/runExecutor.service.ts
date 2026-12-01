@@ -84,6 +84,34 @@ export function buildGraph(definition: { nodes?: WorkflowNode[]; edges?: GraphEd
   return { nodes, incoming, order };
 }
 
+/**
+ * Checks a workflow definition before it is saved. Returns a message for the
+ * first problem found, or null. An empty workflow (no nodes) is allowed so a
+ * new workflow can be saved before it is built.
+ */
+export function validateDefinition(definition: unknown): string | null {
+  if (definition === null || typeof definition !== "object") return "definition must be an object with nodes and edges";
+  const { nodes = [], edges = [] } = definition as { nodes?: unknown; edges?: unknown };
+  if (!Array.isArray(nodes) || !Array.isArray(edges)) return "nodes and edges must be arrays";
+  if (nodes.length === 0) return edges.length ? "edges need nodes" : null;
+  const ids = new Set<string>();
+  for (const n of nodes as any[]) {
+    if (!n || typeof n.id !== "string" || !n.id) return "every node needs a string id";
+    if (ids.has(n.id)) return `duplicate node id "${n.id}"`;
+    ids.add(n.id);
+  }
+  for (const e of edges as any[]) {
+    if (!e || typeof e.source !== "string" || typeof e.target !== "string") return "every edge needs a source and a target";
+    if (e.source === e.target) return `node "${e.source}" cannot connect to itself`;
+  }
+  try {
+    buildGraph(definition as any);
+  } catch (err: any) {
+    return err.message;
+  }
+  return null;
+}
+
 /** The node itself plus every node reachable from it. */
 export function descendants(graph: WorkflowGraph, nodeId: string): Set<string> {
   const children = new Map<string, string[]>();

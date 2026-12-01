@@ -9,7 +9,7 @@ import {
   WorkflowNotFoundError,
   NodeNotFoundError,
 } from "../services/automation/workflowLifecycle.service";
-import { runExecutor } from "../services/automation/runExecutor.service";
+import { runExecutor, validateDefinition } from "../services/automation/runExecutor.service";
 import { InsufficientCreditsError } from "../services/billing/creditLedger.service";
 import { logger } from "../config/logger";
 
@@ -46,6 +46,10 @@ router.post(
       const { name, description, definition } = req.body;
 
       if (!name) return res.status(400).json({ message: "Workflow name is required" });
+      if (definition !== undefined) {
+        const problem = validateDefinition(definition);
+        if (problem) return res.status(400).json({ message: `Invalid workflow: ${problem}` });
+      }
 
       const workflow = await prisma.workflow.create({
         data: {
@@ -73,6 +77,10 @@ router.put(
       const id = req.params.id as string;
       const userId = (req as any).userId;
       const { name, description, isActive, definition } = req.body;
+      if (definition !== undefined) {
+        const problem = validateDefinition(definition);
+        if (problem) return res.status(400).json({ message: `Invalid workflow: ${problem}` });
+      }
 
       const workflow = await prisma.workflow.findUnique({
         where: { id },
