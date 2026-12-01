@@ -18,6 +18,24 @@ import { resourceFromAttributes } from "@opentelemetry/resources";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 
 const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+
+/**
+ * Query parameters whose values are replaced with REDACTED on spans. The
+ * instrumentation's own list (cloud signatures) plus parameters this app
+ * uses for user content or credentials, e.g. GET /api/stream?message=<prompt>.
+ * Setting the option replaces the default list, so the defaults are repeated.
+ */
+export const REDACTED_QUERY_PARAMS = [
+  "sig",
+  "Signature",
+  "AWSAccessKeyId",
+  "X-Goog-Signature",
+  "X-Amz-Signature",
+  "X-Amz-Credential",
+  "X-Amz-Security-Token",
+  "message",
+  "token",
+];
 let sdk: NodeSDK | null = null;
 
 if (endpoint) {
@@ -27,6 +45,8 @@ if (endpoint) {
     traceExporter: new OTLPTraceExporter({ url: `${endpoint.replace(/\/$/, "")}/v1/traces` }),
     instrumentations: [
       new HttpInstrumentation({
+        redactedQueryParams: REDACTED_QUERY_PARAMS,
+        redactedQueryParamsServer: REDACTED_QUERY_PARAMS,
         // Health checks and socket polling would drown the run traces.
         ignoreIncomingRequestHook: (req) => req.url === "/" || req.url === "/health" || !!req.url?.startsWith("/socket.io"),
       }),
