@@ -7,6 +7,8 @@ import { estimateTokens } from "../utils/cost";
 import { logger } from "../config/logger";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
+import { prisma } from "../config/db";
+import { hasWorkspaceAccess } from "../middleware/workspaceAccess.middleware";
 
 function getUserIdFromSocket(socket: Socket): string | null {
   const token =
@@ -28,21 +30,34 @@ export const registerChatSocket = (io: Server, socket: Socket) => {
 
   logger.info(`Socket connected: ${socket.id} | user: ${userId ?? "anon"}`);
 
+  // Rooms carry workspace data (chat messages, step inputs and outputs), so
+  // a socket may only join rooms of workspaces its user can access.
+  const canAccess = async (workspaceId: string | null | undefined) =>
+    !!userId && !!workspaceId && (await hasWorkspaceAccess(workspaceId, userId).catch(() => false));
+
   // Join workspace room
-  socket.on("join-workspace", (workspaceId: string) => {
+  socket.on("join-workspace", async (workspaceId: string) => {
+    if (typeof workspaceId !== "string" || !(await canAccess(workspaceId))) {
+      socket.emit("join-denied", { workspaceId });
+      return;
+    }
     socket.join(workspaceId);
     logger.info(`Socket ${socket.id} joined workspace ${workspaceId}`);
     socket.emit("joined", { workspaceId });
   });
 
   // Join workflow run room for live telemetry
-  socket.on("join:run", (data: { runId: string } | string) => {
+  socket.on("join:run", async (data: { runId: string } | string) => {
     const runId = typeof data === "string" ? data : data?.runId;
-    if (runId) {
-      socket.join(`run:${runId}`);
-      logger.info(`Socket ${socket.id} joined telemetry room run:${runId}`);
-      socket.emit("joined:run", { runId });
+    if (typeof runId !== "string" || !runId) return;
+    const run = await prisma.workflowRun.findUnique({ where: { id: runId }, select: { workspaceId: true } }).catch(() => null);
+    if (!(await canAccess(run?.workspaceId))) {
+      socket.emit("join-denied", { runId });
+      return;
     }
+    socket.join(`run:${runId}`);
+    logger.info(`Socket ${socket.id} joined telemetry room run:${runId}`);
+    socket.emit("joined:run", { runId });
   });
 
   socket.on("leave:run", (data: { runId: string } | string) => {
@@ -57,6 +72,8 @@ export const registerChatSocket = (io: Server, socket: Socket) => {
   socket.on(
     "send-message",
     (data: { workspaceId: string; message: string; user: string }) => {
+      // Only sockets that joined the room (access checked at join) may post to it.
+      if (typeof data?.workspaceId !== "string" || !socket.rooms.has(data.workspaceId)) return;
       io.to(data.workspaceId).emit("receive-message", {
         message:    data.message,
         user:       data.user,
@@ -75,6 +92,10 @@ export const registerChatSocket = (io: Server, socket: Socket) => {
       }
 
       const { message, workspaceId } = data;
+      if (workspaceId && !(await canAccess(workspaceId))) {
+        socket.emit("ai:error", { message: "Access denied to this workspace" });
+        return;
+      }
       const start = Date.now();
 
       socket.emit("ai:start", { message });
@@ -130,6 +151,11 @@ export const registerChatSocket = (io: Server, socket: Socket) => {
     async (data: { message: string; workspaceId?: string }) => {
       if (!userId) {
         socket.emit("agent:error", { message: "Authentication required" });
+        return;
+      }
+
+      if (data.workspaceId && !(await canAccess(data.workspaceId))) {
+        socket.emit("agent:error", { message: "Access denied to this workspace" });
         return;
       }
 
