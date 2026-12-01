@@ -1,0 +1,32 @@
+{
+  "label": "chaos",
+  "since": "2026-12-01T11:01:06.000Z",
+  "runs": 481,
+  "completed": 481,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 55.3,
+  "throughputRunsPerSec": 8.7,
+  "endToEndMs": {
+    "p50": 440,
+    "p95": 1210,
+    "p99": 1511,
+    "max": 40637
+  },
+  "queueWaitMs": {
+    "p50": 6,
+    "p95": 737,
+    "p99": 951,
+    "max": 1095
+  },
+  "executionMs": {
+    "p50": 433,
+    "p95": 472,
+    "p99": 552,
+    "max": 40633
+  },
+  "stepsByStatus": {
+    "COMPLETED": 2405
+  },
+  "stepsReRun": 2
+}

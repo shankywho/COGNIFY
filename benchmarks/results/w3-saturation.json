@@ -1,0 +1,32 @@
+{
+  "label": "w3-saturation",
+  "since": "2026-12-01T10:55:22.000Z",
+  "runs": 1351,
+  "completed": 1351,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 41.44,
+  "throughputRunsPerSec": 32.6,
+  "endToEndMs": {
+    "p50": 5882,
+    "p95": 10681,
+    "p99": 11287,
+    "max": 11455
+  },
+  "queueWaitMs": {
+    "p50": 5450,
+    "p95": 10240,
+    "p99": 10683,
+    "max": 11020
+  },
+  "executionMs": {
+    "p50": 440,
+    "p95": 478,
+    "p99": 557,
+    "max": 697
+  },
+  "stepsByStatus": {
+    "COMPLETED": 6755
+  },
+  "stepsReRun": 0
+}

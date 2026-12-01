@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" width="520" height="300" font-family="system-ui, sans-serif">
+  <text x="56" y="20" font-size="13" font-weight="600" fill="#888">Completed workflow runs per second (mock LLM, 200 ms/call)</text>
+  <line x1="56" x2="500" y1="252" y2="252" stroke="#8884" />
+  <text x="48" y="256" text-anchor="end" font-size="11" fill="#888">0</text>
+  <line x1="56" x2="500" y1="208.8" y2="208.8" stroke="#8884" />
+  <text x="48" y="212.8" text-anchor="end" font-size="11" fill="#888">7</text>
+  <line x1="56" x2="500" y1="165.60000000000002" y2="165.60000000000002" stroke="#8884" />
+  <text x="48" y="169.60000000000002" text-anchor="end" font-size="11" fill="#888">15</text>
+  <line x1="56" x2="500" y1="122.4" y2="122.4" stroke="#8884" />
+  <text x="48" y="126.4" text-anchor="end" font-size="11" fill="#888">22</text>
+  <line x1="56" x2="500" y1="79.20000000000002" y2="79.20000000000002" stroke="#8884" />
+  <text x="48" y="83.20000000000002" text-anchor="end" font-size="11" fill="#888">30</text>
+  <line x1="56" x2="500" y1="36" y2="36" stroke="#8884" />
+  <text x="48" y="40" text-anchor="end" font-size="11" fill="#888">37</text>
+  <rect x="85.6" y="195.82502000533475" width="88.8" height="56.17497999466525" rx="3" fill="#e8712a" />
+  <text x="130" y="189.82502000533475" text-anchor="middle" font-size="12" font-weight="600" fill="#888">9.75</text>
+  <text x="130" y="270" text-anchor="middle" font-size="12" fill="#888">1 worker</text>
+  <rect x="233.6" y="126.80181381701787" width="88.8" height="125.19818618298213" rx="3" fill="#e8712a" />
+  <text x="278" y="120.80181381701787" text-anchor="middle" font-size="12" font-weight="600" fill="#888">21.73</text>
+  <text x="278" y="270" text-anchor="middle" font-size="12" fill="#888">2 workers</text>
+  <rect x="381.6" y="64.17391304347827" width="88.8" height="187.82608695652175" rx="3" fill="#e8712a" />
+  <text x="426" y="58.173913043478265" text-anchor="middle" font-size="12" font-weight="600" fill="#888">32.6</text>
+  <text x="426" y="270" text-anchor="middle" font-size="12" fill="#888">3 workers</text>
+</svg>

@@ -1,0 +1,11 @@
+{
+  "git": "480a981-dirty",
+  "date": "2026-12-01T10:50:25Z",
+  "host": "Apple M4, 10 cores, 16 GB",
+  "docker": "10 CPUs, 8319438848 bytes",
+  "mockLlmLatencyMs": 200,
+  "workerConcurrency": 5,
+  "workflow": "trigger -> ai -> condition -> http (local sink) -> ai: 5 steps, 2 mock LLM calls",
+  "saturation": { "rate": 45, "duration": "30s" },
+  "steady": { "rate": 8, "duration": "30s" }
+}

@@ -1,0 +1,24 @@
+{
+  "since": "2026-12-01T11:01:06.000Z",
+  "runs": 481,
+  "runsByStatus": {
+    "COMPLETED": 481
+  },
+  "stepsInFlightAtKill": 7,
+  "stepsReExecuted": 2,
+  "reExecutedStepsThatWereNotInFlight": [],
+  "httpStepsInFlightAtKill": 0,
+  "sink": {
+    "requests": 481,
+    "distinctKeys": 481,
+    "keysDeliveredMoreThanOnce": 0
+  },
+  "runsChargedMoreThanOnce": 0,
+  "checks": {
+    "allRunsCompleted": true,
+    "noFinishedStepReExecuted": true,
+    "duplicateHttpDeliveriesOnlyForInFlightSteps": true,
+    "eachRunChargedOnce": true
+  },
+  "passed": true
+}

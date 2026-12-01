@@ -1,0 +1,32 @@
+{
+  "label": "probe-c50-w1-saturation",
+  "since": "2026-12-01T10:58:41.000Z",
+  "runs": 2702,
+  "completed": 2702,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 63.01,
+  "throughputRunsPerSec": 42.88,
+  "endToEndMs": {
+    "p50": 22834,
+    "p95": 40109,
+    "p99": 41930,
+    "max": 43195
+  },
+  "queueWaitMs": {
+    "p50": 21896,
+    "p95": 39089,
+    "p99": 41025,
+    "max": 42588
+  },
+  "executionMs": {
+    "p50": 953,
+    "p95": 1101,
+    "p99": 1240,
+    "max": 1469
+  },
+  "stepsByStatus": {
+    "COMPLETED": 13510
+  },
+  "stepsReRun": 0
+}

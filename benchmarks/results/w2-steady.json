@@ -1,0 +1,32 @@
+{
+  "label": "w2-steady",
+  "since": "2026-12-01T10:54:40.000Z",
+  "runs": 240,
+  "completed": 240,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 30.3,
+  "throughputRunsPerSec": 7.92,
+  "endToEndMs": {
+    "p50": 433,
+    "p95": 441,
+    "p99": 448,
+    "max": 456
+  },
+  "queueWaitMs": {
+    "p50": 5,
+    "p95": 7,
+    "p99": 8,
+    "max": 11
+  },
+  "executionMs": {
+    "p50": 428,
+    "p95": 434,
+    "p99": 440,
+    "max": 451
+  },
+  "stepsByStatus": {
+    "COMPLETED": 1200
+  },
+  "stepsReRun": 0
+}
