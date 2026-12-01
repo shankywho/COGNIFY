@@ -42,8 +42,10 @@ import {
   Sparkles,
   UserCheck,
   Ban,
-  RotateCcw
+  RotateCcw,
+  Globe
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "../../utils/api";
 import { getWorkflowSocket } from "../../utils/socket";
 
@@ -238,6 +240,42 @@ const ConditionNode = ({ data, selected }: any) => {
   );
 };
 
+/** Edges leaving a condition's true/false handle show which branch they are. */
+function withBranchLabel(edge: any) {
+  if (edge.label || (edge.sourceHandle !== "true" && edge.sourceHandle !== "false")) return edge;
+  const isTrue = edge.sourceHandle === "true";
+  return {
+    ...edge,
+    label: edge.sourceHandle,
+    labelStyle: { fill: isTrue ? "#10b981" : "#f87171", fontSize: 10, fontWeight: 700 },
+    labelBgStyle: { fill: "var(--dash-card-bg)" },
+  };
+}
+
+const HttpNode = ({ data, selected }: any) => {
+  return (
+    <div className={`p-4 rounded-xl border bg-[var(--dash-card-bg)] shadow-sm w-48 text-left transition-all ${getNodeStatusStyle(data.executionStatus, selected)}`}>
+      <Handle type="target" position={Position.Top} className="w-2 h-2 !bg-white !border !border-black" />
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2">
+          <div className="h-7 w-7 rounded-lg bg-teal-500/10 flex items-center justify-center text-teal-400 border border-teal-500/20">
+            <Globe className="h-4 w-4" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-[10px] text-teal-400 font-bold uppercase tracking-wider">HTTP</span>
+            <span className="text-xs font-bold text-[var(--dash-text)] truncate max-w-[80px]">{data.label || "HTTP request"}</span>
+          </div>
+        </div>
+        <ExecutionBadge status={data.executionStatus} latencyMs={data.latencyMs} />
+      </div>
+      <div className="text-[10px] text-[var(--dash-muted)] bg-teal-500/5 p-1.5 rounded border border-teal-500/20 truncate font-mono">
+        {String(data.method || "GET")} {data.url ? String(data.url).replace(/^https?:\/\//, "") : "no URL"}
+      </div>
+      <Handle type="source" position={Position.Bottom} className="w-2 h-2 !bg-white !border !border-black" />
+    </div>
+  );
+};
+
 const TransformNode = ({ data, selected }: any) => {
   return (
     <div className={`p-4 rounded-xl border bg-[var(--dash-card-bg)] shadow-sm w-48 text-left transition-all ${getNodeStatusStyle(data.executionStatus, selected)}`}>
@@ -351,6 +389,8 @@ export const Workflows = () => {
 
   // Workflows states
   const [workflows, setWorkflows] = useState<any[]>([]);
+  const [workflowsLoading, setWorkflowsLoading] = useState(false);
+  const [workflowsError, setWorkflowsError] = useState("");
   const [selectedWorkflow, setSelectedWorkflow] = useState<any | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
 
@@ -372,49 +412,6 @@ export const Workflows = () => {
   const [isReplaying, setIsReplaying] = useState(false);
   const [runStatus, setRunStatus] = useState<string | null>(null);
 
-  // Mock workflows fallback
-  const mockWorkflows = [
-    { id: "mock-wf-1", name: "Daily Analytics Report", trigger: "SCHEDULE", steps: 4, isActive: true, lastRun: "6h ago" },
-    { id: "mock-wf-2", name: "Code Review Notifier", trigger: "EVENT", steps: 3, isActive: true, lastRun: "1d ago" },
-    { id: "mock-wf-3", name: "Weekly Team Digest", trigger: "SCHEDULE", steps: 5, isActive: false, lastRun: "3d ago" }
-  ];
-
-  const mockDefinitions: Record<string, any> = {
-    "mock-wf-1": {
-      nodes: [
-        { id: "n-1", type: "triggerNode", position: { x: 50, y: 150 }, data: { label: "Schedule trigger", triggerType: "CRON" } },
-        { id: "n-2", type: "aiNode", position: { x: 250, y: 150 }, data: { label: "Research Agent", agentType: "research" } },
-        { id: "n-3", type: "actionNode", position: { x: 450, y: 150 }, data: { label: "Email send", actionType: "slack" } }
-      ],
-      edges: [
-        { id: "e-1", source: "n-1", target: "n-2", type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } },
-        { id: "e-2", source: "n-2", target: "n-3", type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } }
-      ]
-    },
-    "mock-wf-2": {
-      nodes: [
-        { id: "n-1", type: "triggerNode", position: { x: 50, y: 150 }, data: { label: "GitHub webhook", triggerType: "WEBHOOK" } },
-        { id: "n-2", type: "aiNode", position: { x: 250, y: 150 }, data: { label: "Code Agent", agentType: "code" } },
-        { id: "n-3", type: "actionNode", position: { x: 450, y: 150 }, data: { label: "Slack message", actionType: "slack" } }
-      ],
-      edges: [
-        { id: "e-1", source: "n-1", target: "n-2", type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } },
-        { id: "e-2", source: "n-2", target: "n-3", type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } }
-      ]
-    },
-    "mock-wf-3": {
-      nodes: [
-        { id: "n-1", type: "triggerNode", position: { x: 50, y: 150 }, data: { label: "Manual trigger", triggerType: "MANUAL" } },
-        { id: "n-2", type: "aiNode", position: { x: 250, y: 150 }, data: { label: "File processor", agentType: "general" } },
-        { id: "n-3", type: "actionNode", position: { x: 450, y: 150 }, data: { label: "Embed into Pinecone", actionType: "sheets" } }
-      ],
-      edges: [
-        { id: "e-1", source: "n-1", target: "n-2", type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } },
-        { id: "e-2", source: "n-2", target: "n-3", type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } }
-      ]
-    }
-  };
-
   // Register custom node types
   const nodeTypes = useMemo(() => ({
     triggerNode: TriggerNode,
@@ -424,6 +421,8 @@ export const Workflows = () => {
     transformNode: TransformNode,
     approvalNode: ApprovalNode,
     approval: ApprovalNode,
+    httpNode: HttpNode,
+    http: HttpNode,
     trigger: TriggerNode,
     ai: AINode,
     action: ActionNode,
@@ -469,6 +468,8 @@ export const Workflows = () => {
   // Fetch workflows when selected workspace changes
   const fetchWorkflows = async () => {
     if (!selectedWorkspaceId) return;
+    setWorkflowsLoading(true);
+    setWorkflowsError("");
     try {
       const res = await api.get(`/workflows/${selectedWorkspaceId}`);
       setWorkflows(res.data || []);
@@ -480,8 +481,11 @@ export const Workflows = () => {
         setNodes([]);
         setEdges([]);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to load workflows:", err);
+      setWorkflowsError(err.response?.data?.message || "Could not load workflows.");
+    } finally {
+      setWorkflowsLoading(false);
     }
   };
 
@@ -498,21 +502,9 @@ export const Workflows = () => {
     
     const definition = (wf.definition || {}) as { nodes?: any[]; edges?: any[] } || {};
     setNodes(definition.nodes || []);
-    setEdges(definition.edges || []);
+    setEdges((definition.edges || []).map(withBranchLabel));
 
-    // Load runs history
-    if (wf.id) {
-      fetchRuns(wf.id);
-    } else {
-      // Mock runs
-      setRuns([
-        { id: "run-9842", status: "SUCCESS", trigger: wf.trigger || "SCHEDULE", latency_ms: 1240, created_at: new Date(Date.now() - 6 * 3600000).toISOString() },
-        { id: "run-9710", status: "SUCCESS", trigger: wf.trigger || "SCHEDULE", latency_ms: 1850, created_at: new Date(Date.now() - 12 * 3600000).toISOString() },
-        { id: "run-9602", status: "FAILED", trigger: wf.trigger || "SCHEDULE", latency_ms: 320, created_at: new Date(Date.now() - 24 * 3600000).toISOString() },
-        { id: "run-9540", status: "SUCCESS", trigger: wf.trigger || "SCHEDULE", latency_ms: 1420, created_at: new Date(Date.now() - 36 * 3600000).toISOString() },
-        { id: "run-9411", status: "SUCCESS", trigger: wf.trigger || "SCHEDULE", latency_ms: 1540, created_at: new Date(Date.now() - 48 * 3600000).toISOString() }
-      ]);
-    }
+    fetchRuns(wf.id);
   };
 
   // Fetch runs history for a workflow
@@ -527,7 +519,8 @@ export const Workflows = () => {
 
   // Connect edges handler
   const onConnect = useCallback(
-    (params: any) => setEdges((eds) => addEdge({ ...params, type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } }, eds)),
+    (params: any) =>
+      setEdges((eds) => addEdge(withBranchLabel({ ...params, type: "smoothstep", style: { stroke: "rgba(255, 255, 255, 0.4)", strokeWidth: 1.5 } }), eds)),
     [setEdges]
   );
 
@@ -652,7 +645,7 @@ export const Workflows = () => {
   };
 
   // Add a new node to canvas
-  const handleAddNode = (type: "trigger" | "ai" | "action" | "condition" | "approval") => {
+  const handleAddNode = (type: "trigger" | "ai" | "action" | "condition" | "approval" | "transform" | "http") => {
     if (!selectedWorkflow) return;
 
     const id = `node-${Date.now()}`;
@@ -670,6 +663,12 @@ export const Workflows = () => {
     } else if (type === "condition") {
       newNode.type = "conditionNode";
       newNode.data = { label: "Condition", operator: "contains", value: "urgent" };
+    } else if (type === "transform") {
+      newNode.type = "transformNode";
+      newNode.data = { label: "Transform", mode: "template", template: "{{input}}" };
+    } else if (type === "http") {
+      newNode.type = "httpNode";
+      newNode.data = { label: "HTTP request", method: "POST", url: "", body: "{\"text\": \"{{input}}\"}" };
     } else if (type === "approval") {
       newNode.type = "approvalNode";
       newNode.data = { label: "Human review" };
@@ -959,6 +958,12 @@ export const Workflows = () => {
   };
 
   const displayedWorkflows = workflows;
+  // Node type without the canvas "Node" suffix: aiNode and ai are both "ai".
+  const selectedKind = String(selectedNode?.type || "").replace(/Node$/, "").toLowerCase();
+  const fieldClass =
+    "bg-[var(--dash-hover)] border border-[var(--dash-border)] rounded-xl px-3 py-2 text-xs text-[var(--dash-text)] focus:border-white/30 outline-none";
+  const labelClass = "text-[10px] text-[var(--dash-muted2)] font-bold uppercase";
+  const numberOrUndefined = (v: string) => (v === "" ? undefined : Number(v));
 
   return (
     <div className="flex flex-col gap-6 select-none h-full min-h-[600px]">
@@ -996,15 +1001,28 @@ export const Workflows = () => {
           <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center border-b border-[var(--dash-border)] pb-2 text-left">
               <span className="text-[11px] text-[var(--dash-muted2)] font-bold uppercase tracking-wider">Workflows</span>
-              <span className="text-[11px] text-[var(--dash-muted2)] font-medium cursor-pointer hover:text-[var(--dash-text)]">Recently updated ↕</span>
             </div>
             
             <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1 text-left">
+              {workflowsLoading && (
+                <div className="flex items-center gap-2 py-4 text-xs text-[var(--dash-muted)]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading workflows…
+                </div>
+              )}
+              {!workflowsLoading && workflowsError && (
+                <div className="p-2.5 rounded-lg border border-red-500/30 bg-red-500/10 text-[11px] text-red-400">
+                  {workflowsError}{" "}
+                  <button onClick={fetchWorkflows} className="font-bold underline">Retry</button>
+                </div>
+              )}
+              {!workflowsLoading && !workflowsError && displayedWorkflows.length === 0 && (
+                <p className="py-4 text-[11px] text-[var(--dash-muted)]">No workflows yet. Create one with “+ New Workflow”.</p>
+              )}
               {displayedWorkflows.map((wf) => {
                 const isActive = selectedWorkflow?.id === wf.id;
                 const triggerType = wf.trigger || (wf.definition?.nodes?.[0]?.data?.triggerType || "MANUAL");
-                const stepsCount = wf.steps || wf.definition?.nodes?.length || 1;
-                const lastRunText = wf.lastRun || "2h ago";
+                const stepsCount = wf.definition?.nodes?.length ?? 0;
+                const lastRunText = wf.updated_at ? `updated ${new Date(wf.updated_at).toLocaleDateString()}` : "";
                 
                 return (
                   <div
@@ -1031,7 +1049,7 @@ export const Workflows = () => {
                       }`}>
                         {triggerType === "SCHEDULE" || triggerType === "CRON" ? "Schedule" : triggerType === "EVENT" || triggerType === "WEBHOOK" ? "Event" : "Manual"}
                       </span>
-                      <span className="text-[var(--dash-muted2)]">{stepsCount} steps • {lastRunText}</span>
+                      <span className="text-[var(--dash-muted2)]">{stepsCount} step{stepsCount === 1 ? "" : "s"}{lastRunText ? ` • ${lastRunText}` : ""}</span>
                     </div>
                   </div>
                 );
@@ -1237,6 +1255,18 @@ export const Workflows = () => {
                 >
                   + Approval
                 </button>
+                <button
+                  onClick={() => handleAddNode("transform")}
+                  className="px-2 py-1 rounded text-[9.5px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 cursor-pointer"
+                >
+                  + Transform
+                </button>
+                <button
+                  onClick={() => handleAddNode("http")}
+                  className="px-2 py-1 rounded text-[9.5px] font-bold bg-teal-500/10 text-teal-400 border border-teal-500/20 cursor-pointer"
+                >
+                  + HTTP
+                </button>
               </div>
 
               {/* React Flow Graph */}
@@ -1284,7 +1314,14 @@ export const Workflows = () => {
                           >
                             <td className="p-2.5 pl-4 font-mono text-[var(--dash-muted2)] flex items-center gap-1.5">
                               {isSelectedRun && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-                              {run.id?.slice(0, 8)}...
+                              <Link
+                                to={`/dashboard/runs/${run.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="hover:text-[var(--dash-text)] underline decoration-dotted"
+                                title="Open the run view"
+                              >
+                                {run.id?.slice(0, 8)}
+                              </Link>
                             </td>
                             <td className="p-2.5">
                               <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
@@ -1470,7 +1507,7 @@ export const Workflows = () => {
                 </div>
 
                 {/* Conditional fields based on custom node types */}
-                {selectedNode.type === "triggerNode" && (
+                {selectedKind === "trigger" && (
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[10px] text-[var(--dash-muted2)] font-bold uppercase">Trigger Type</label>
                     <select
@@ -1491,7 +1528,7 @@ export const Workflows = () => {
                   </div>
                 )}
 
-                {selectedNode.type === "aiNode" && (
+                {(selectedKind === "ai" || selectedKind === "agent") && (
                   <>
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[10px] text-[var(--dash-muted2)] font-bold uppercase">Target AI Agent</label>
@@ -1537,7 +1574,124 @@ export const Workflows = () => {
                   </>
                 )}
 
-                {selectedNode.type === "actionNode" && (
+                {selectedKind === "condition" && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label className={labelClass}>Check</label>
+                      <select
+                        value={selectedNode.data.operator || "contains"}
+                        onChange={(e) => updateSelectedNodeData({ operator: e.target.value })}
+                        className={`${fieldClass} cursor-pointer`}
+                      >
+                        <option value="contains">contains</option>
+                        <option value="equals">equals</option>
+                        <option value="not_equals">does not equal</option>
+                        <option value="exists">is not empty</option>
+                        <option value="gt">is greater than</option>
+                        <option value="lt">is less than</option>
+                      </select>
+                    </div>
+                    {selectedNode.data.operator !== "exists" && (
+                      <div className="flex flex-col gap-1">
+                        <label className={labelClass}>Value</label>
+                        <input type="text" value={selectedNode.data.value ?? ""} onChange={(e) => updateSelectedNodeData({ value: e.target.value })} placeholder="e.g. urgent" className={fieldClass} />
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1">
+                      <label className={labelClass}>JSON field (optional)</label>
+                      <input type="text" value={selectedNode.data.field ?? ""} onChange={(e) => updateSelectedNodeData({ field: e.target.value || undefined })} placeholder="e.g. priority" className={fieldClass} />
+                    </div>
+                    <span className="text-[8.5px] text-[var(--dash-muted2)]">
+                      Connect from the green handle for the true branch and the red handle for the false branch. The branch not taken is skipped; the input passes through unchanged.
+                    </span>
+                  </>
+                )}
+
+                {selectedKind === "transform" && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label className={labelClass}>Mode</label>
+                      <select value={selectedNode.data.mode || "template"} onChange={(e) => updateSelectedNodeData({ mode: e.target.value })} className={`${fieldClass} cursor-pointer`}>
+                        <option value="template">Template</option>
+                        <option value="uppercase">Uppercase</option>
+                        <option value="lowercase">Lowercase</option>
+                        <option value="json_parse">Parse JSON</option>
+                      </select>
+                    </div>
+                    {(selectedNode.data.mode || "template") === "template" && (
+                      <div className="flex flex-col gap-1">
+                        <label className={labelClass}>Template</label>
+                        <textarea value={selectedNode.data.template ?? ""} onChange={(e) => updateSelectedNodeData({ template: e.target.value })} rows={3} placeholder="Ticket: {{input}}" className={`${fieldClass} resize-none font-mono`} />
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {selectedKind === "http" && (
+                  <>
+                    <div className="grid grid-cols-[5.5rem_1fr] gap-2">
+                      <div className="flex flex-col gap-1">
+                        <label className={labelClass}>Method</label>
+                        <select value={selectedNode.data.method || "GET"} onChange={(e) => updateSelectedNodeData({ method: e.target.value })} className={`${fieldClass} cursor-pointer`}>
+                          {["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className={labelClass}>URL</label>
+                        <input type="url" value={selectedNode.data.url ?? ""} onChange={(e) => updateSelectedNodeData({ url: e.target.value })} placeholder="https://example.com/hook?q={{input}}" className={`${fieldClass} font-mono`} />
+                      </div>
+                    </div>
+                    {selectedNode.data.method && selectedNode.data.method !== "GET" && (
+                      <div className="flex flex-col gap-1">
+                        <label className={labelClass}>Body</label>
+                        <textarea value={selectedNode.data.body ?? ""} onChange={(e) => updateSelectedNodeData({ body: e.target.value })} rows={3} className={`${fieldClass} resize-none font-mono`} />
+                      </div>
+                    )}
+                    <span className="text-[8.5px] text-[var(--dash-muted2)]">
+                      Each request carries an <code>Idempotency-Key</code> header that stays the same on retries, so the receiver can drop duplicates.
+                    </span>
+                  </>
+                )}
+
+                {selectedKind === "approval" && (
+                  <p className="text-[11px] text-[var(--dash-muted)] leading-relaxed">
+                    The run pauses here until someone approves or rejects it in the run view. Approving passes this step's input through; rejecting fails the run and refunds its credits.
+                  </p>
+                )}
+
+                {["ai", "agent", "action", "http"].includes(selectedKind) && (
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--dash-border)]">
+                    <div className="flex flex-col gap-1">
+                      <label className={labelClass}>Max attempts</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={selectedNode.data.retry?.maxAttempts ?? ""}
+                        placeholder="3"
+                        onChange={(e) => updateSelectedNodeData({ retry: { ...(selectedNode.data.retry || {}), maxAttempts: numberOrUndefined(e.target.value) } })}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={labelClass}>Timeout (ms)</label>
+                      <input
+                        type="number"
+                        min={100}
+                        step={100}
+                        value={selectedNode.data.timeoutMs ?? ""}
+                        placeholder={selectedKind === "ai" || selectedKind === "agent" ? "60000" : "30000"}
+                        onChange={(e) => updateSelectedNodeData({ timeoutMs: numberOrUndefined(e.target.value) })}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <span className="col-span-2 text-[8.5px] text-[var(--dash-muted2)]">Retries back off exponentially from 500 ms. Leave empty for the defaults shown.</span>
+                  </div>
+                )}
+
+                {selectedKind === "action" && (
                   <>
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[10px] text-[var(--dash-muted2)] font-bold uppercase">Integration Tool</label>
