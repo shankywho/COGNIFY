@@ -135,8 +135,7 @@ flowchart TD
 * **Horizontal Scaling & Process Role Splitting**: Decouples API instances from background workers via `SERVICE_ROLE=api|worker|all` and scales multi-pod Socket.io fan-out via `@socket.io/redis-adapter`.
 * **Queue-Depth Backpressure & Load Shedding**: Sheds burst workflow requests with HTTP 503 and `Retry-After: 30` when BullMQ queue depth exceeds `MAX_QUEUE_DEPTH`.
 * **LLM Circuit Breaker & Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` with timeouts, failing over from Mesh to Groq. Prompt versions and evals can pin one provider and model (`groq:<model>`, `mesh:<model>`), which never falls back. With no keys, an offline deterministic mock is used.
-* **PM2 Zero-Downtime Clustering**: Smooth cluster reloads scaling backend instances across all available CPU cores.
-* **Observability & Error Tracking**: Sentry SDK integration capturing middleware exceptions, accompanied by Winston structured logs.
+* **Tracing**: OpenTelemetry with one trace per workflow run: the API request, the queue hand-off, the worker run, each step and each LLM call (model and tokens as attributes). Jaeger runs in compose behind the `tracing` profile. Errors go to Sentry when `SENTRY_DSN` is set; logs are Winston.
 * **Test suites**: 57 unit tests (`npm test`) and 50 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
 
 ---
@@ -176,7 +175,6 @@ cognify/
 │   │   ├── app.ts             # Express middleware stack
 │   │   └── server.ts          # Server listener & socket registration
 │   ├── tests/                 # unit tests; tests/integration runs on real Postgres + Redis
-│   ├── ecosystem.config.js    # PM2 cluster configuration
 │   └── package.json           # @cognify/server
 │
 ├── cognify-server/prisma/                  # PostgreSQL Models & Prisma ORM
@@ -196,9 +194,9 @@ cognify/
 │   ├── WORKFLOWS.md           # Graph canvas model, step executor, and BullMQ worker
 │   └── API.md                 # REST endpoints, SSE streams, and WebSocket events
 │
+├── benchmarks/                # k6 load, worker-scaling matrix, chaos test, raw results
 ├── scripts/                   # Developer Automation Scripts
-│   ├── dev.sh                 # Environment initialization and dev launcher
-│   └── loadtest.js            # k6 concurrency & backpressure load test suite
+│   └── dev.sh                 # Environment initialization and dev launcher
 │
 ├── .editorconfig              # Uniform code formatting rules
 ├── .env.example               # Full-stack environment variable reference
@@ -287,6 +285,7 @@ Detailed architectural and developer guides are located in the [docs/](docs/) di
 | [**Multi-Agent Engine**](docs/AGENTS.md) | Persona specifications, memory context injection, and tool routing. |
 | [**Visual Workflows**](docs/WORKFLOWS.md) | Node canvas graph structure, step execution loop, and worker telemetry. |
 | [**API & WebSocket Reference**](docs/API.md) | Endpoints for authentication, chat, streaming, memory, and billing. |
+| [**Benchmarks**](docs/BENCHMARKS.md) | Measured throughput and latency by worker count, chaos test, bottlenecks and what breaks at 10×. |
 | [**Contributing Guide**](CONTRIBUTING.md) | Branching strategy, coding conventions, and pull request checklist. |
 
 ### Architecture Decision Records (ADRs)
@@ -335,12 +334,34 @@ Integration tests (durable execution, branching, retries, cancellation, idempote
 cd cognify-server && npm run test:integration
 ```
 
-### k6 Concurrency & Backpressure Load Test
-Execute high-concurrency burst and backpressure shedding benchmarks:
+### Benchmarks
+
+Measured on an Apple M4 (10 cores, 16 GB) with Docker, the mock LLM at 200 ms per call, and a 5-step workflow (2 LLM calls, 1 HTTP call). Each worker runs 5 workflows at a time. Full setup, raw results and the bottleneck analysis: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+| Workers | Max throughput (runs/s) | End-to-end p50 / p95 / p99 at 8 runs/s |
+|---|---|---|
+| 1 | 9.75 | 434 / 442 / 482 ms |
+| 2 | 21.73 | 433 / 441 / 448 ms |
+| 3 | 32.6 | 434 / 442 / 448 ms |
+
+![Throughput by worker count](benchmarks/results/scaling.svg)
+
+* 4,773 runs across the matrix: all completed, no step executed twice.
+* **Chaos**: `SIGKILL` of one of two workers under load: 481/481 runs completed, only the 2 steps that were mid-call re-ran, no finished step re-ran, each run charged once.
+* **At 10×**: the single API process, worker CPU and Postgres connections (86 of 100 at 3 workers × 50 slots) are the next limits; fixes are in the doc.
+
 ```bash
-k6 run scripts/loadtest.js
+bash benchmarks/run-matrix.sh     # 1/2/3 workers, ~10 min
+bash benchmarks/chaos.sh          # kill a worker mid-load; exits non-zero on failure
 ```
-Validates zero 500s under burst ingress, verifies idempotency key deduplication, and asserts HTTP 503 shedding with `Retry-After: 30` when queue depth exceeds threshold.
+
+### Tracing
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile tracing up --build
+```
+
+Open http://localhost:16686 and pick `cognify-api` or `cognify-worker`. A run appears as one trace; [benchmarks/results/trace-example.json](benchmarks/results/trace-example.json) is a real one.
 
 ---
 

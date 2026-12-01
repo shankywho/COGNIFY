@@ -30,7 +30,8 @@ Cognify is organized with an **Exposed Top-Level Architecture** so that every co
   * `WORKFLOWS.md`: Graph canvas builder, step executor, and background job engine.
   * `API.md`: Comprehensive REST API, SSE, and WebSocket references.
 
-* **[scripts/](scripts/)**: Developer automation (`dev.sh`, `loadtest.js`).
+* **[scripts/](scripts/)**: Developer automation (`dev.sh`).
+* **[benchmarks/](benchmarks/)**: Load, worker-scaling and chaos benchmarks (see `docs/BENCHMARKS.md`).
 
 ---
 
