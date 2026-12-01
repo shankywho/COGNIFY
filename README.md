@@ -136,7 +136,7 @@ flowchart TD
 * **Queue-Depth Backpressure & Load Shedding**: Sheds burst workflow requests with HTTP 503 and `Retry-After: 30` when BullMQ queue depth exceeds `MAX_QUEUE_DEPTH`.
 * **LLM Circuit Breaker & Failover**: Deterministic state machine (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `LLMGateway` with timeouts, failing over from Mesh to Groq. Prompt versions and evals can pin one provider and model (`groq:<model>`, `mesh:<model>`), which never falls back. With no keys, an offline deterministic mock is used.
 * **Tracing**: OpenTelemetry with one trace per workflow run: the API request, the queue hand-off, the worker run, each step and each LLM call (model and tokens as attributes). Jaeger runs in compose behind the `tracing` profile. Errors go to Sentry when `SENTRY_DSN` is set; logs are Winston.
-* **Test suites**: 68 unit tests (`npm test`) and 51 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
+* **Test suites**: 68 unit tests (`npm test`) and 59 integration tests on real Postgres and Redis (`npm run test:integration`), including the worker-crash test.
 
 ---
 

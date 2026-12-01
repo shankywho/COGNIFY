@@ -46,9 +46,13 @@ The Cognify server exposes a REST API, Server-Sent Events (SSE) streaming, and r
 * `GET /api/evals/:workspaceId/runs?datasetId=` — Runs with summary metrics. `GET .../runs/:runId` adds per-case results.
 * `GET /api/evals/:workspaceId/compare?a=<runId>&b=<runId>` — Two runs on the same dataset, per case side by side.
 
+### Runs (`/api/runs`)
+* `GET /api/runs/workspace/:workspaceId` — Runs across the workspace, newest first. Query: `status` (comma list), `workflowId`, `from`/`to` (ISO, on created time), `limit` (1–100, default 25), `cursor` (the previous page's `nextCursor`). Each run includes per-status step counts and duration.
+* `GET /api/runs/:runId` — One run with every workflow node in graph order (`NOT_STARTED` for steps not reached yet): status, attempt, latency, model, tokens, cost, input, output, error.
+
 ### Workflows (`/api/workflows`)
 * `GET /api/workflows` — List workflows for a workspace.
-* `POST /api/workflows` — Create or update a workflow definition (nodes and edges).
+* `POST /api/workflows/:workspaceId` / `PUT /api/workflows/:id` — Create or update a workflow. The definition is validated: a cycle, an edge to a missing node, a duplicate node id or a self-loop returns 400.
 * `POST /api/workflows/:id/run` — Enqueue a workflow run.
   * Headers: `Idempotency-Key: <unique-key>` (optional, returns cached run on duplicates)
   * Backpressure: Returns `503 Service Unavailable` with `Retry-After: 30` when queue depth exceeds `MAX_QUEUE_DEPTH`.
