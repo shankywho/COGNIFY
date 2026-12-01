@@ -142,6 +142,8 @@ export default function Evals() {
   const [picked, setPicked] = useState<string[]>([]);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [onlyChanged, setOnlyChanged] = useState(false);
+  const [datasetLoading, setDatasetLoading] = useState(false);
+  const [comparing, setComparing] = useState(false);
 
   useEffect(() => {
     const onChange = () => setWorkspaceId(localStorage.getItem("activeWorkspaceId") || "");
@@ -185,6 +187,7 @@ export default function Evals() {
   }, [workspaceId, promptId]);
 
   const loadDataset = async (id: string) => {
+    setDatasetLoading(true);
     try {
       const [ds, rs] = await Promise.all([api.get(`/evals/${workspaceId}/datasets/${id}`), api.get(`/evals/${workspaceId}/runs?datasetId=${id}`)]);
       setSelected(ds.data);
@@ -193,6 +196,8 @@ export default function Evals() {
       setComparison(null);
     } catch (err) {
       showError(err, "Failed to load dataset");
+    } finally {
+      setDatasetLoading(false);
     }
   };
 
@@ -252,6 +257,7 @@ export default function Evals() {
 
   const compare = async () => {
     if (picked.length !== 2) return;
+    setComparing(true);
     try {
       // Older run on the left so "a -> b" reads as before -> after.
       const [a, b] = runs.filter((r) => picked.includes(r.id)).reverse();
@@ -259,6 +265,8 @@ export default function Evals() {
       setComparison(res.data);
     } catch (err) {
       showError(err, "Failed to compare runs");
+    } finally {
+      setComparing(false);
     }
   };
 
@@ -348,7 +356,11 @@ export default function Evals() {
 
         {/* Selected dataset */}
         <div className="lg:col-span-3 flex flex-col gap-6">
-          {!selected ? (
+          {datasetLoading ? (
+            <div className="dash-card rounded-2xl p-10 flex items-center justify-center gap-2 text-xs text-[var(--dash-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading dataset…
+            </div>
+          ) : !selected ? (
             <div className="dash-card rounded-2xl p-10 text-center text-xs text-[var(--dash-muted)]">Select or create a dataset.</div>
           ) : (
             <>
@@ -399,14 +411,15 @@ export default function Evals() {
                   <h3 className="text-sm font-bold text-[var(--dash-text)]">Runs on “{selected.name}”</h3>
                   <button
                     onClick={compare}
-                    disabled={picked.length !== 2}
+                    disabled={picked.length !== 2 || comparing}
+                    title={picked.length !== 2 ? "Tick two completed runs to compare them" : undefined}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--dash-border)] text-[11px] font-bold text-[var(--dash-text)] disabled:opacity-40"
                   >
-                    <ArrowLeftRight className="h-3.5 w-3.5" /> Compare selected ({picked.length}/2)
+                    {comparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />} Compare selected ({picked.length}/2)
                   </button>
                 </div>
                 {runs.length === 0 ? (
-                  <p className="text-[11px] text-[var(--dash-muted)]">No runs yet.</p>
+                  <p className="text-[11px] text-[var(--dash-muted)]">No runs yet. Pick a prompt version and a scorer above, then press Run eval.</p>
                 ) : (
                   <table className="w-full text-[11px] text-left">
                     <thead className="text-[var(--dash-muted2)]">
