@@ -40,8 +40,17 @@ function fetchRunsPage(workspaceId: string, params: URLSearchParams, cursor?: st
   return api.get(`/runs/workspace/${workspaceId}?${q}`);
 }
 
-export default function RunHistory() {
+/**
+ * Keyed by workspace: switching workspace starts from an empty list and the
+ * loading state, so runs (and the Load more cursor) of the previous workspace
+ * are never shown or reused.
+ */
+export default function RunHistoryRoute() {
   const workspaceId = useActiveWorkspaceId();
+  return <RunHistory key={workspaceId} workspaceId={workspaceId} />;
+}
+
+function RunHistory({ workspaceId }: { workspaceId: string }) {
   const navigate = useNavigate();
   // Filters live in the URL so a filtered view can be shared or reloaded.
   const [params, setParams] = useSearchParams();
