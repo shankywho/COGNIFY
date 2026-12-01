@@ -39,7 +39,7 @@ Throughput: 45 runs/s offered for 30 s, which is more than 3 workers can process
 
 ### What limits throughput here
 
-Not the hardware. During the 3-worker saturation test (median of 2 s samples): each worker used 37–46% of one core, Postgres 19%, Redis 9%, the API 42%, and Postgres never had more than 2 active queries.
+Not the hardware. During the 3-worker saturation test (median of 2 s samples): each worker used 37–46% of one core, Postgres 19%, Redis 9%, the API 42%, and no sample showed more than 2 active Postgres queries.
 
 The limit is the worker's slot count. Each worker runs 5 workflows at a time (`WORKFLOW_WORKER_CONCURRENCY`), and each run spends ~440 ms mostly waiting on the LLM, so one worker tops out near 5 ÷ 0.44 s ≈ 11 runs/s. With real LLM calls of several seconds, the same 5 slots give far lower throughput, so slot count, not CPU, is the first thing to tune.
 
@@ -56,7 +56,7 @@ What the samples show:
 
 1. **1 worker × 50 slots is CPU-bound.** The worker container used a median 5.5 cores (Node plus Prisma's query engine). Execution time per run doubled from ~440 ms to 953 ms: the engine's own work, not the LLM, now dominates.
 2. **With 3 workers the single API process becomes the bottleneck.** It ran at about one full core (Node's event loop), POST /run p95 rose to 6.2 s, and k6 could only deliver 1,802 of the 3,000 requests it intended in 20 s. Throughput (67.64 runs/s) is the rate the API could accept, not what the workers could process.
-3. **Postgres connections approach the limit.** Each Node process opens up to 21 pooled connections (Prisma default: 2 × CPUs + 1). 4 processes reached 86 of Postgres's `max_connections = 100`. Postgres itself used 1.5 cores with up to 59 active queries.
+3. **Postgres connections approach the limit.** Each Node process opens up to 21 pooled connections (Prisma default: 2 × CPUs + 1). 4 processes reached 86 of Postgres's `max_connections = 100`. Postgres itself used a median 1.5 cores, with up to 59 active queries in a sample.
 4. **One request failed under pool pressure.** One `POST /run` timed out waiting more than 2 s for a pooled connection to start the credit-reservation transaction (`Unable to start a transaction in the given time`). The API marked that run FAILED before any step ran and returned an error, so no partial run happened and no credits were taken. It went through the route's generic 500 path; it should be a 503 with `Retry-After` so clients back off.
 
 ## Chaos: killing a worker under load
