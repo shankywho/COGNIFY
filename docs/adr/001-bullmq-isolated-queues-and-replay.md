@@ -5,7 +5,7 @@
 
 ## Context & Problem Statement
 In Cognify, workloads span two vastly different operational profiles:
-1. **Interactive Workflow Orchestration (`workflow-exec`)**: Multi-step acyclic DAGs executing agent routing, LLM inferences (latency 500ms–15s), conditional branching, and API webhooks.
+1. **Interactive Workflow Orchestration (`workflow-exec`)**: Multi-step acyclic DAGs executing agent routing, LLM inferences (slow, network-bound calls), conditional branching, and API webhooks.
 2. **Heavy Document Ingestion (`doc-ingest`)**: PDF parsing, text extraction, recursive sliding-window chunking, and batch OpenAI text-embedding-3-small generation (latency 2s–60s).
 
 ### The Architectural Failure Mode of Shared Queues
@@ -24,7 +24,7 @@ We adopted **Option C**:
 - **Isolated Queues**:
   - `workflow-exec`: Concurrency = 5, dedicated to deterministic DAG traversal and agent calls.
   - `doc-ingest`: Concurrency = 2, dedicated to CPU-heavy parsing and rate-limited embedding batch calls.
-- **Dead-Letter Handling (DLQ)**: Configured with 3 retry attempts, exponential backoff (`delay = 2000ms * 2^attempts`), and failure retention in Redis for post-mortem analysis.
+- **Dead-Letter Handling (DLQ)**: Configured with 3 retry attempts, exponential backoff (BullMQ `exponential`, base delay 1000 ms: 1 s, then 2 s), and failure retention in Redis for post-mortem analysis.
 - **Granular Step-Level Replay**:
   - Every step transition is persisted in PostgreSQL under `RunStep` (`PENDING -> RUNNING -> COMPLETED | FAILED | SKIPPED`).
   - When replaying or retrying a failed run from step $N$, the engine identifies previously completed steps ($1 \dots N-1$), marks them as `SKIPPED`, and hydrates downstream nodes with their cached `outputJson`.

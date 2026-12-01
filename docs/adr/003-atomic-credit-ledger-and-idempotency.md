@@ -88,4 +88,4 @@ sequenceDiagram
 - **Auditable Financial Trail**: Every token expenditure maps 1:1 to a specific `run_id` and timestamp.
 
 ### Negative & Mitigations
-- **Lock Contention Under Extreme Concurrency**: `FOR UPDATE` serializes operations on the same workspace. *Mitigated by scoping the row lock exclusively to the short transaction window (~5–10ms) during balance check and reservation, releasing the lock before the long-running LLM inference begins.*
+- **Lock Contention Under Extreme Concurrency**: the conditional `UPDATE workspaces ... WHERE credit_balance >= $amount` takes a row lock, so reservations and settlements on the same workspace run one at a time. *Mitigated by holding the lock only for the short ledger transaction, never across LLM calls. The lock time has not been measured; see `docs/BENCHMARKS.md` for what was.*

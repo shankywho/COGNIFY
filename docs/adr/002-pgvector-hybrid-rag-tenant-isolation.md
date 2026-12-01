@@ -14,7 +14,7 @@ Cognify is a multi-tenant AI operations platform where users upload proprietary 
 ## Considered Options
 1. **Option A: External Dedicated Vector DB (Pinecone / Qdrant / Weaviate)**
    - *Pros*: Built-in vector indexing algorithms.
-   - *Cons*: Multi-tenancy is often implemented via namespace hacks or metadata filtering prone to silent software bugs. Introduces dual-write race conditions (PostgreSQL record committed, external vector write fails), separate billing, additional network roundtrips (30–80ms), and disjointed backup/restore lifecycles.
+   - *Cons*: Multi-tenancy is often implemented via namespace hacks or metadata filtering prone to silent software bugs. Introduces dual-write race conditions (PostgreSQL record committed, external vector write fails), separate billing, an extra network round trip per query, and disjointed backup/restore lifecycles.
 2. **Option B: Pure In-Memory Cosine Search in Node.js**
    - *Pros*: No database extension required.
    - *Cons*: $O(N)$ brute-force scans require loading millions of float vectors into Node memory, blowing past heap limits and degrading garbage collection.

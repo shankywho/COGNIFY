@@ -18,7 +18,7 @@ export const WORKFLOW_EXEC_QUEUE_NAME = "workflow-exec";
 
 /**
  * Dedicated high-priority queue for interactive workflow executions.
- * Configured with exponential backoff with jitter and max 3 attempts.
+ * Exponential backoff (1 s base, no jitter) and max 3 attempts.
  */
 export const workflowExecQueue = new Queue<WorkflowJobData>(
   WORKFLOW_EXEC_QUEUE_NAME,

@@ -125,7 +125,7 @@ flowchart TD
 * **Safe Client Masking**: Displays masked hints (`••••••••abcd`) in client UIs without leaking secrets.
 
 ### 6. Append-Only Credit Ledger & Webhook Idempotency
-* **O(1) Atomic Balance Updates**: Eliminates $O(N)$ table scans with atomic conditional balance updates (`UPDATE workspaces SET credit_balance = credit_balance - $amount WHERE id = $1 AND credit_balance >= $amount RETURNING credit_balance`) paired with an immutable append-only `CreditLedger` audit trail.
+* **Atomic Balance Updates**: a balance check is one conditional row update (`UPDATE workspaces SET credit_balance = credit_balance - $amount WHERE id = $1 AND credit_balance >= $amount RETURNING credit_balance`) instead of summing the ledger, paired with an immutable append-only `CreditLedger` audit trail.
 * **Mathematical Drift-Free Accounting**: Derives balances immutably while maintaining audit integrity across hold reservations, commits, and refunds.
 * **P2002 Webhook Deduplication**: Ingests Stripe and Razorpay webhooks with PostgreSQL unique constraint deduplication, safely ignoring gateway retries (`deduplicated: true`).
 * **Constant-Time Verification**: Verifies payment gateway signatures using `crypto.timingSafeEqual` to thwart timing attacks.
@@ -297,7 +297,7 @@ Staff-level design justifications and trade-off analyses are preserved in [docs/
 | :--- | :--- |
 | [**ADR 001**](docs/adr/001-bullmq-isolated-queues-and-replay.md) | **Isolated BullMQ Queues and Step-Level Replay**: Dedicated `workflow-exec` & `doc-ingest` queues with DLQ, and replay that reuses finished steps instead of re-running them. |
 | [**ADR 002**](docs/adr/002-pgvector-hybrid-rag-tenant-isolation.md) | **PostgreSQL pgvector + tsvector Hybrid RAG**: Unified relational vector search with Reciprocal Rank Fusion (RRF) and SQL-enforced `workspace_id` tenant isolation. |
-| [**ADR 003**](docs/adr/003-atomic-credit-ledger-and-idempotency.md) | **Append-Only Credit Ledger & Webhook Idempotency**: O(1) atomic conditional balance updates (`credit_balance`) paired with append-only ledger audit trail and `P2002` webhook deduplication. |
+| [**ADR 003**](docs/adr/003-atomic-credit-ledger-and-idempotency.md) | **Append-Only Credit Ledger & Webhook Idempotency**: atomic conditional balance updates (`credit_balance`) paired with append-only ledger audit trail and `P2002` webhook deduplication. |
 
 ---
 
