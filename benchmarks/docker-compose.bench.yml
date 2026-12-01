@@ -24,6 +24,6 @@ services:
     image: node:20-alpine
     command: ["node", "/sink/sink.js"]
     volumes:
-      - ./sink.js:/sink/sink.js:ro
+      - ./benchmarks/sink.js:/sink/sink.js:ro  # paths resolve from the root compose file
     ports:
       - "${SINK_PORT:-8099}:8099"
