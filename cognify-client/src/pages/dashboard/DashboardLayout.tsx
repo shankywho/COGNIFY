@@ -28,6 +28,7 @@ import {
   Check,
   GitBranch,
   FlaskConical,
+  History,
 } from "lucide-react";
 import { api } from "../../utils/api";
 import { CognifyIcon } from "@/components/logo";
@@ -184,6 +185,7 @@ export const DashboardLayout = () => {
 
   const navigationItems = [
     { name: "Workflows", path: "/dashboard/workflows", icon: GitBranch },
+    { name: "Runs", path: "/dashboard/runs", icon: History },
     { name: "Prompts", path: "/dashboard/prompts", icon: Terminal },
     { name: "Evals", path: "/dashboard/evals", icon: FlaskConical },
     { name: "AI Chat", path: "/dashboard/chat", icon: MessageSquare },
@@ -347,7 +349,7 @@ export const DashboardLayout = () => {
   /* ─── Sidebar nav link ─── */
   const NavLink = ({ item }: { item: typeof navigationItems[0] }) => {
     const Icon = item.icon;
-    const isActive = location.pathname === item.path;
+    const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
     return (
       <Link
         to={item.path}
@@ -469,7 +471,7 @@ export const DashboardLayout = () => {
       <nav className="flex flex-col gap-1 mt-4 pt-4 border-t border-white/10 shrink-0">
         {navigationItems.map((item) => {
           const Icon = item.icon;
-          const isActive = location.pathname === item.path || (item.path === "/dashboard" && location.pathname === "/dashboard/");
+          const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`) || (item.path === "/dashboard" && location.pathname === "/dashboard/");
           return (
             <Link
               key={item.name}
