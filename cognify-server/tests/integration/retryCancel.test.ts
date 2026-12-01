@@ -31,6 +31,16 @@ describe("runExecutor: retries, timeouts and cancellation", () => {
     assert.deepEqual([1, 2, 3].map((a) => backoffDelay(p, a)), [100, 200, 400]);
   });
 
+  // Regression: nothing bounded the policy. maxAttempts 1e6 was accepted and
+  // the exponential backoff passed 2^31 ms, where Node fires timers after ~1 ms,
+  // so a failing HTTP step re-sent its request back to back.
+  test("policy is clamped to its limits and backoff never exceeds 60 s", () => {
+    const p = stepPolicy(node("x", "http", { retry: { maxAttempts: 1_000_000, backoffMs: 10_000_000 }, timeoutMs: 1 }) as any);
+    assert.deepEqual(p, { maxAttempts: 10, backoffMs: 60_000, backoff: "exponential", timeoutMs: 100 });
+    assert.equal(backoffDelay(stepPolicy(node("x", "http", { retry: { backoffMs: 500 } }) as any), 30), 60_000);
+    assert.equal(stepPolicy(node("x", "http", { retry: { maxAttempts: "lots" } }) as any).maxAttempts, 3, "invalid values use the default");
+  });
+
   test("a step that fails transiently is retried and the run completes", async () => {
     const fx = await createFixture(chain({ retry: { maxAttempts: 3, backoffMs: 1 } }));
     const run = await createRun(fx);
@@ -55,12 +65,12 @@ describe("runExecutor: retries, timeouts and cancellation", () => {
   });
 
   test("a step that exceeds its timeout fails", async () => {
-    const fx = await createFixture(chain({ timeoutMs: 30 }));
+    const fx = await createFixture(chain({ timeoutMs: 100 }));
     const run = await createRun(fx);
-    probe.delay("b", 300);
+    probe.delay("b", 400);
 
     assert.deepEqual(await runExecutor.execute({ runId: run.id }), { status: "FAILED" });
-    assert.match((await stepsOf(run.id)).b.error!, /timed out after 30ms/);
+    assert.match((await stepsOf(run.id)).b.error!, /timed out after 100ms/);
   });
 
   test("cancelling a running run stops it before the next step and refunds credits", async () => {

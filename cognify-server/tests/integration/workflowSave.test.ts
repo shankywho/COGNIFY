@@ -25,6 +25,9 @@ describe("workflow definitions are validated on save", () => {
       ["duplicate node id", { nodes: [node("a", "transform"), node("a", "ai")], edges: [] }],
       ["itself", { nodes: [node("a", "transform")], edges: [edge("a", "a")] }],
       ["arrays", { nodes: "a", edges: [] }],
+      ["retry.maxAttempts must be between 1 and 10", { nodes: [node("h", "http", { retry: { maxAttempts: 1_000_000 } })], edges: [] }],
+      ["timeoutMs must be between 100 and 300000", { nodes: [node("h", "http", { timeoutMs: 1 })], edges: [] }],
+      ["retry.backoffMs must be between 0 and 60000", { nodes: [node("h", "http", { retry: { backoffMs: 1e9 } })], edges: [] }],
     ];
     for (const [expected, definition] of bad) {
       const created = await api.call(u, "POST", `/workflows/${fx.workspace.id}`, { name: "x", definition });

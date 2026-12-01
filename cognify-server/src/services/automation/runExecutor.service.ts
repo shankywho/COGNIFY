@@ -99,6 +99,8 @@ export function validateDefinition(definition: unknown): string | null {
     if (!n || typeof n.id !== "string" || !n.id) return "every node needs a string id";
     if (ids.has(n.id)) return `duplicate node id "${n.id}"`;
     ids.add(n.id);
+    const problem = policyProblem(n);
+    if (problem) return problem;
   }
   for (const e of edges as any[]) {
     if (!e || typeof e.source !== "string" || typeof e.target !== "string") return "every edge needs a source and a target";
@@ -214,22 +216,58 @@ export interface StepPolicy {
 
 const RETRYABLE_TYPES = ["ai", "agent", "http", "action"];
 
-/** Per-step policy from node config (config.retry, config.timeoutMs) with type-based defaults. */
+/**
+ * Limits on per-step policy. Without them a step could retry a failing HTTP
+ * call a million times, and exponential backoff past ~2^31 ms overflows
+ * Node's timer, which then fires after ~1 ms: back-to-back requests.
+ */
+export const POLICY_LIMITS = {
+  maxAttempts: { min: 1, max: 10 },
+  timeoutMs: { min: 100, max: 300_000 },
+  backoffMs: { min: 0, max: 60_000 },
+} as const;
+
+const clamp = (v: number, { min, max }: { min: number; max: number }, fallback: number) =>
+  Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+function nodeConfig(node: WorkflowNode): any {
+  return { ...(node as any).data, ...(node.config || {}) };
+}
+
+/** Per-step policy from node config (config.retry, config.timeoutMs) with type-based defaults, within POLICY_LIMITS. */
 export function stepPolicy(node: WorkflowNode): StepPolicy {
   const type = (node.type || "").replace(/Node$/, "").toLowerCase();
-  const cfg: any = { ...(node as any).data, ...(node.config || {}) };
+  const cfg = nodeConfig(node);
   const retry = cfg.retry || {};
+  const defaultAttempts = RETRYABLE_TYPES.includes(type) ? 3 : 1;
   const defaultTimeout = type === "ai" || type === "agent" ? 60000 : RETRYABLE_TYPES.includes(type) ? 30000 : 10000;
   return {
-    maxAttempts: Math.max(1, Number(retry.maxAttempts ?? (RETRYABLE_TYPES.includes(type) ? 3 : 1))),
-    backoffMs: Math.max(0, Number(retry.backoffMs ?? 500)),
+    maxAttempts: Math.round(clamp(Number(retry.maxAttempts ?? defaultAttempts), POLICY_LIMITS.maxAttempts, defaultAttempts)),
+    backoffMs: clamp(Number(retry.backoffMs ?? 500), POLICY_LIMITS.backoffMs, 500),
     backoff: retry.backoff === "fixed" ? "fixed" : "exponential",
-    timeoutMs: Math.max(1, Number(cfg.timeoutMs ?? defaultTimeout)),
+    timeoutMs: clamp(Number(cfg.timeoutMs ?? defaultTimeout), POLICY_LIMITS.timeoutMs, defaultTimeout),
   };
 }
 
+/** Out-of-range retry/timeout settings on a node, or null. Used when a workflow is saved. */
+export function policyProblem(node: WorkflowNode): string | null {
+  const cfg = nodeConfig(node);
+  const checks: [string, unknown, { min: number; max: number }][] = [
+    ["retry.maxAttempts", cfg.retry?.maxAttempts, POLICY_LIMITS.maxAttempts],
+    ["retry.backoffMs", cfg.retry?.backoffMs, POLICY_LIMITS.backoffMs],
+    ["timeoutMs", cfg.timeoutMs, POLICY_LIMITS.timeoutMs],
+  ];
+  for (const [name, value, { min, max }] of checks) {
+    if (value === undefined || value === null) continue;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < min || n > max) return `node "${node.id}": ${name} must be between ${min} and ${max}`;
+  }
+  return null;
+}
+
 export function backoffDelay(policy: StepPolicy, attempt: number): number {
-  return policy.backoff === "fixed" ? policy.backoffMs : policy.backoffMs * 2 ** (attempt - 1);
+  const delay = policy.backoff === "fixed" ? policy.backoffMs : policy.backoffMs * 2 ** (attempt - 1);
+  return Math.min(delay, POLICY_LIMITS.backoffMs.max);
 }
 
 export class StepTimeoutError extends Error {

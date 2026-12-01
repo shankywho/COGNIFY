@@ -1680,6 +1680,7 @@ export const Workflows = () => {
                       <input
                         type="number"
                         min={100}
+                        max={300000}
                         step={100}
                         value={selectedNode.data.timeoutMs ?? ""}
                         placeholder={selectedKind === "ai" || selectedKind === "agent" ? "60000" : "30000"}
@@ -1687,7 +1688,7 @@ export const Workflows = () => {
                         className={fieldClass}
                       />
                     </div>
-                    <span className="col-span-2 text-[8.5px] text-[var(--dash-muted2)]">Retries back off exponentially from 500 ms. Leave empty for the defaults shown.</span>
+                    <span className="col-span-2 text-[8.5px] text-[var(--dash-muted2)]">1–10 attempts; timeout 100 ms–5 min. Retries back off exponentially from 500 ms, at most 60 s apart. Leave empty for the defaults shown.</span>
                   </div>
                 )}
 
