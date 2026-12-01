@@ -408,6 +408,7 @@ model WorkflowRun {
   status         WorkflowRunStatus @default(PENDING)
   idempotencyKey String?           @map("idempotency_key")
   input          Json?             // trigger input, kept so a resumed run can rebuild root inputs
+  traceContext   Json?             @map("trace_context") // W3C trace context of the request that created the run (tracing only)
   startedAt      DateTime?         @map("started_at")
   completedAt    DateTime?         @map("completed_at")
   totalTokens    Int?              @map("total_tokens")

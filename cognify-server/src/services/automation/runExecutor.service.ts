@@ -554,7 +554,16 @@ export const runExecutor = {
       const { workflowExecQueue } = await import("../../queues/workflowQueue");
       await workflowExecQueue.add(
         "run-workflow",
-        { workflowId: run.workflowId, runId, workspaceId: run.workspaceId, userId, trigger: "APPROVAL", reservedCredits },
+        {
+          workflowId: run.workflowId,
+          runId,
+          workspaceId: run.workspaceId,
+          userId,
+          trigger: "APPROVAL",
+          reservedCredits,
+          // The rest of the run continues the trace the run started in.
+          traceCarrier: (run.traceContext as Record<string, string> | null) ?? undefined,
+        },
         { jobId: `resume-${step.id}` }
       );
     }

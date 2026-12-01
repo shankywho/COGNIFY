@@ -122,4 +122,19 @@ describe("human-approval node", () => {
     assert.deepEqual(await runExecutor.execute({ runId: run.id }), { status: "FAILED" });
     assert.equal((await stepsOf(run.id)).review.status, "CANCELLED");
   });
+
+  // Regression: the job that resumes a run after approval carried no trace
+  // context, so the rest of the run showed up as a separate trace.
+  test("approval resume continues the trace the run was created in", async () => {
+    const fx = await createFixture(flow);
+    const run = await createRun(fx);
+    const traceContext = { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" };
+    await prisma.workflowRun.update({ where: { id: run.id }, data: { traceContext } });
+    await runExecutor.execute({ runId: run.id });
+
+    await runExecutor.decideApproval({ runId: run.id, nodeId: "review", approved: true, userId: fx.user.id });
+    const [job] = (await workflowExecQueue.getJobs(["waiting"])).filter((j) => j.data.runId === run.id);
+    assert.deepEqual(job.data.traceCarrier, traceContext);
+    await workflowExecQueue.obliterate({ force: true });
+  });
 });

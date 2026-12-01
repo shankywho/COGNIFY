@@ -127,6 +127,8 @@ export const workflowLifecycleService = {
 
     // 3. Create WorkflowRun record with P2002 race recovery on unique idempotencyKey.
     // The run row must exist before credits are reserved: the ledger row references it.
+    // Kept on the run so later jobs (approval resume) join the same trace.
+    const traceContext = injectTraceContext();
     let run;
     try {
       run = await prisma.workflowRun.create({
@@ -138,6 +140,7 @@ export const workflowLifecycleService = {
           idempotencyKey: idempotencyKey || null,
           trigger,
           input: (inputVariables ?? {}) as any,
+          traceContext: traceContext as any,
           logs: [],
         },
       });
@@ -193,7 +196,7 @@ export const workflowLifecycleService = {
         workspaceId: workflow.workspace_id,
         requestId,
         reservedCredits: RESERVED_CREDITS,
-        traceCarrier: injectTraceContext(),
+        traceCarrier: traceContext,
       }
     );
 
@@ -247,7 +250,9 @@ export const workflowLifecycleService = {
     const rerun = descendants(graph, startNodeId);
     const original = new Map(originalRun.steps.map((s) => [s.nodeId, s]));
 
-    // Create new WorkflowRun record in PENDING status
+    // Create new WorkflowRun record in PENDING status. A replay is a new run,
+    // so it gets its own trace, rooted at the replay request.
+    const replayTraceContext = injectTraceContext();
     const newRun = await prisma.workflowRun.create({
       data: {
         workflowId,
@@ -256,6 +261,7 @@ export const workflowLifecycleService = {
         status: "PENDING",
         trigger: "REPLAY",
         input: (originalRun.input ?? inputVariables) as any,
+        traceContext: replayTraceContext as any,
         logs: [],
       },
     });
@@ -328,7 +334,7 @@ export const workflowLifecycleService = {
         workspaceId: workflow.workspace_id,
         requestId,
         reservedCredits: REPLAY_RESERVED_CREDITS,
-        traceCarrier: injectTraceContext(),
+        traceCarrier: replayTraceContext,
       }
     );
 
