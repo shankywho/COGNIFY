@@ -3,6 +3,7 @@ import { workflowExecQueue } from "../../queues/workflowQueue";
 import { creditLedgerService, InsufficientCreditsError } from "../billing/creditLedger.service";
 import { buildGraph, descendants } from "./runExecutor.service";
 import { logger } from "../../config/logger";
+import { positiveIntFromEnv } from "../../config/env";
 import { injectTraceContext } from "../../config/tracing";
 
 export class ServiceOverloadedError extends Error {
@@ -115,7 +116,7 @@ export const workflowLifecycleService = {
     }
 
     // 2. Backpressure check: shed load if queue exceeds capacity
-    const MAX_QUEUE_DEPTH = parseInt(process.env.MAX_QUEUE_DEPTH || "1000", 10);
+    const MAX_QUEUE_DEPTH = positiveIntFromEnv("MAX_QUEUE_DEPTH", 1000);
     const waitingCount = await workflowExecQueue.getWaitingCount();
     if (waitingCount >= MAX_QUEUE_DEPTH) {
       logger.warn(

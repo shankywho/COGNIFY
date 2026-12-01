@@ -81,3 +81,18 @@ export const env = {
   RAZORPAY_WEBHOOK_SECRET:
     process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || "",
 };
+
+/**
+ * Reads a positive integer limit from the environment. Anything else (a typo
+ * such as "30/min", 0, a negative or fractional number) falls back to the
+ * default with a warning, because a NaN limit would silently disable the
+ * protection it configures: every comparison against NaN is false.
+ */
+export function positiveIntFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (Number.isInteger(value) && value > 0) return value;
+  console.warn(`[config] ${name}="${raw}" is not a positive integer; using ${fallback}`);
+  return fallback;
+}

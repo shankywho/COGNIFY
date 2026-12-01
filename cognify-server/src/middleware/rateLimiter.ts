@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import { redis } from "../config/redis";
 import { logger } from "../config/logger";
+import { positiveIntFromEnv } from "../config/env";
 
 export interface RateLimiterOptions {
   windowMs: number;
@@ -163,7 +164,7 @@ export const publicLimiter = createRateLimiter({
 // Workspace Read Limiter (Workspace-scoped, generous for dashboard reads: 1200 req/min)
 export const workspaceReadLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: Number(process.env.WORKSPACE_RATE_LIMIT_PER_MIN || 1200),
+  max: positiveIntFromEnv("WORKSPACE_RATE_LIMIT_PER_MIN", 1200),
   keyPrefix: "rl:ws:read",
   name: "WorkspaceReadLimiter",
   keyGenerator: (req) => getWorkspaceScope(req),
@@ -173,7 +174,7 @@ export const workspaceReadLimiter = createRateLimiter({
 // TRIGGER_RATE_LIMIT_PER_MIN raises it for load benchmarks.
 export const workflowTriggerLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: Number(process.env.TRIGGER_RATE_LIMIT_PER_MIN || 30),
+  max: positiveIntFromEnv("TRIGGER_RATE_LIMIT_PER_MIN", 30),
   keyPrefix: "rl:ws:trigger",
   name: "WorkflowTriggerLimiter",
   keyGenerator: (req) => getWorkspaceScope(req),
@@ -209,7 +210,7 @@ export const authRateLimit = createRateLimiter({
 // Guest Session Limiter (IP-based: 5 guest accounts per hour)
 export const guestLimiter = createRateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: Number(process.env.GUEST_SESSIONS_PER_HOUR || 5),
+  max: positiveIntFromEnv("GUEST_SESSIONS_PER_HOUR", 5),
   keyPrefix: "rl:guest",
   name: "GuestLimiter",
   keyGenerator: (req) => getClientIp(req),
