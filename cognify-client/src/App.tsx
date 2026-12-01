@@ -28,7 +28,6 @@ const Files = lazy(() => import("./pages/dashboard/Files").then((m) => ({ defaul
 const Workflows = lazy(() => import("./pages/dashboard/Workflows").then((m) => ({ default: m.Workflows })));
 const Collaboration = lazy(() => import("./pages/dashboard/Collaboration").then((m) => ({ default: m.Collaboration })));
 const APIKeys = lazy(() => import("./pages/dashboard/APIKeys").then((m) => ({ default: m.APIKeys })));
-const Settings = lazy(() => import("./pages/dashboard/Settings").then((m) => ({ default: m.Settings })));
 const NotFound = lazy(() => import("./pages/NotFound").then((m) => ({ default: m.NotFound })));
 
 const RouteLoadingFallback = () => (
@@ -109,7 +108,8 @@ function App() {
                 <Route path="collaboration" element={<Collaboration />} />
                 <Route path="apikeys" element={<APIKeys />} />
                 <Route path="billing" element={<Navigate to="/dashboard/chat?plan=PRO" replace />} />
-                <Route path="settings" element={<Settings />} />
+                {/* The old settings page showed made-up keys and billing; API keys are real. */}
+                <Route path="settings" element={<Navigate to="/dashboard/apikeys" replace />} />
               </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>

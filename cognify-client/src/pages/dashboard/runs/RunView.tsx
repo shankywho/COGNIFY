@@ -3,16 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Ban, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { api } from "../../../utils/api";
 import { getWorkflowSocket } from "../../../utils/socket";
-import {
-  ACTIVE_RUN_STATUSES,
-  StatusBadge,
-  formatDuration,
-  formatCost,
-  formatTime,
-  LoadingState,
-  ErrorState,
-  errorMessage,
-} from "./shared";
+import { StatusBadge, LoadingState, ErrorState } from "./shared";
+import { ACTIVE_RUN_STATUSES, formatDuration, formatCost, formatTime, errorMessage } from "./format";
 
 interface TimelineStep {
   nodeId: string;
@@ -25,8 +17,8 @@ interface TimelineStep {
   promptTokens: number | null;
   completionTokens: number | null;
   costUsd: number | null;
-  input: any;
-  output: any;
+  input: unknown;
+  output: unknown;
   error: string | null;
   startedAt: string | null;
   completedAt: string | null;
@@ -48,14 +40,21 @@ interface RunDetail {
 
 const RUN_EVENTS = ["run:started", "step:started", "step:completed", "step:failed", "step:waiting", "run:completed", "run:failed", "run:waiting", "run:cancelled"];
 
-const Json = ({ value }: { value: any }) => (
+const Json = ({ value }: { value: unknown }) => (
   <pre className="mt-1 max-h-64 overflow-auto rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-2.5 text-[10.5px] font-mono text-[var(--dash-text)] whitespace-pre-wrap break-words select-text">
     {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
   </pre>
 );
 
-export default function RunView() {
+/** Keyed by runId so switching runs (e.g. after Retry) starts from fresh state. */
+export default function RunViewRoute() {
   const { runId } = useParams<{ runId: string }>();
+  return runId ? <RunView key={runId} runId={runId} /> : null;
+}
+
+type RunEvent = { runId?: string };
+
+function RunView({ runId }: { runId: string }) {
   const navigate = useNavigate();
   const [run, setRun] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,26 +62,23 @@ export default function RunView() {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [live, setLive] = useState<"connecting" | "live" | "denied" | "off">("off");
+  const [live, setLive] = useState<"connecting" | "live" | "denied">("connecting");
   const refetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const load = useCallback(async () => {
-    if (!runId) return;
-    try {
-      const res = await api.get(`/runs/${runId}`);
-      setRun(res.data);
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err, "Could not load this run."));
-    } finally {
-      setLoading(false);
-    }
-  }, [runId]);
+  const load = useCallback(
+    () =>
+      api
+        .get(`/runs/${runId}`)
+        .then((res) => {
+          setRun(res.data);
+          setError("");
+        })
+        .catch((err) => setError(errorMessage(err, "Could not load this run.")))
+        .finally(() => setLoading(false)),
+    [runId]
+  );
 
   useEffect(() => {
-    setLoading(true);
-    setRun(null);
-    setOpen({});
     load();
   }, [load]);
 
@@ -90,19 +86,15 @@ export default function RunView() {
   // always shows what is persisted rather than reconstructing state from events.
   const isActive = !!run && ACTIVE_RUN_STATUSES.includes(run.status);
   useEffect(() => {
-    if (!runId || !isActive) {
-      setLive("off");
-      return;
-    }
+    if (!isActive) return;
     const socket = getWorkflowSocket();
-    setLive("connecting");
-    const onEvent = (e: any) => {
+    const onEvent = (e: RunEvent) => {
       if (e?.runId && e.runId !== runId) return;
       if (refetchTimer.current) clearTimeout(refetchTimer.current);
       refetchTimer.current = setTimeout(load, 150);
     };
-    const onJoined = (e: any) => e?.runId === runId && setLive("live");
-    const onDenied = (e: any) => e?.runId === runId && setLive("denied");
+    const onJoined = (e: RunEvent) => e?.runId === runId && setLive("live");
+    const onDenied = (e: RunEvent) => e?.runId === runId && setLive("denied");
     RUN_EVENTS.forEach((ev) => socket.on(ev, onEvent));
     socket.on("joined:run", onJoined);
     socket.on("join-denied", onDenied);
@@ -168,8 +160,8 @@ export default function RunView() {
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-extrabold text-[var(--dash-text)]">{run.workflow.name}</h1>
             <StatusBadge status={run.status} />
-            {live === "live" && <span className="text-[10px] font-bold text-emerald-400">● live</span>}
-            {live === "denied" && <span className="text-[10px] text-[var(--dash-muted)]">live updates unavailable</span>}
+            {isActive && live === "live" && <span className="text-[10px] font-bold text-emerald-400">● live</span>}
+            {isActive && live === "denied" && <span className="text-[10px] text-[var(--dash-muted)]">live updates unavailable</span>}
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[var(--dash-muted2)] font-mono">
             <span>run {run.id.slice(0, 8)}</span>
@@ -253,7 +245,7 @@ export default function RunView() {
                   {s.input !== null && (
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--dash-muted2)]">Input</span>
-                      <Json value={s.input?.input ?? s.input} />
+                      <Json value={(s.input as { input?: unknown } | null)?.input ?? s.input} />
                     </div>
                   )}
                   {s.output !== null && (

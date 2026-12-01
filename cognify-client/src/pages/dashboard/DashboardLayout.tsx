@@ -5,7 +5,6 @@ import {
   MessageSquare,
   Layers,
   Bot,
-  BarChart3,
   Users,
   FolderOpen,
   GitFork,
@@ -191,7 +190,7 @@ export const DashboardLayout = () => {
     { name: "AI Chat", path: "/dashboard/chat", icon: MessageSquare },
     { name: "Workspaces", path: "/dashboard/workspaces", icon: Layers },
     { name: "Agents", path: "/dashboard/agents", icon: Bot },
-    { name: "Analytics", path: "/dashboard/analytics", icon: BarChart3 },
+    // Analytics (/dashboard/analytics) reports chat usage only, not workflow runs, so it is not in the sidebar.
   ];
 
   useEffect(() => {
@@ -752,11 +751,11 @@ export const DashboardLayout = () => {
                         </div>
                         <div className="flex flex-col gap-0.5 mt-1">
                           <Link
-                             to="/dashboard/settings"
+                             to="/dashboard/apikeys"
                              onClick={() => setShowProfileDropdown(false)}
                              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-zinc-900 transition-all"
                           >
-                            <User className="h-3.5 w-3.5" /> My Profile
+                            <Key className="h-3.5 w-3.5" /> API keys
                           </Link>
                           <button
                             type="button"
@@ -764,13 +763,6 @@ export const DashboardLayout = () => {
                             className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-zinc-900 transition-all text-left w-full cursor-pointer"
                           >
                             <CreditCard className="h-3.5 w-3.5" /> Upgrade Plan
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => { alert("Invite Link generated!"); setShowProfileDropdown(false); }}
-                            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-zinc-900 transition-all text-left w-full cursor-pointer"
-                          >
-                            <Plus className="h-3.5 w-3.5" /> Invite Members
                           </button>
                         </div>
                         <div style={{ borderTop: "1px solid rgba(255, 255, 255, 0.1)" }} className="mt-1.5 pt-1">

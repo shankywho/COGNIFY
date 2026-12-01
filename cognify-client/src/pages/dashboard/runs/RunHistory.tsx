@@ -1,19 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { History, X } from "lucide-react";
 import { api } from "../../../utils/api";
-import {
-  useActiveWorkspaceId,
-  RUN_STATUSES,
-  StatusBadge,
-  formatDuration,
-  formatCost,
-  formatTime,
-  LoadingState,
-  ErrorState,
-  EmptyState,
-  errorMessage,
-} from "./shared";
+import { StatusBadge, LoadingState, ErrorState, EmptyState } from "./shared";
+import { useActiveWorkspaceId, RUN_STATUSES, formatDuration, formatCost, formatTime, errorMessage } from "./format";
 
 interface RunRow {
   id: string;
@@ -34,6 +24,20 @@ const PAGE_SIZE = 25;
 
 /** Local date input value (YYYY-MM-DD) to an ISO bound for the API. */
 const dayBound = (day: string, end: boolean) => (day ? new Date(`${day}T${end ? "23:59:59.999" : "00:00:00"}`).toISOString() : "");
+
+function fetchRunsPage(workspaceId: string, params: URLSearchParams, cursor?: string) {
+  const q = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  const status = params.get("status");
+  const workflowId = params.get("workflowId");
+  const from = params.get("from");
+  const to = params.get("to");
+  if (status) q.set("status", status);
+  if (workflowId) q.set("workflowId", workflowId);
+  if (from) q.set("from", dayBound(from, false));
+  if (to) q.set("to", dayBound(to, true));
+  if (cursor) q.set("cursor", cursor);
+  return api.get(`/runs/workspace/${workspaceId}?${q}`);
+}
 
 export default function RunHistory() {
   const workspaceId = useActiveWorkspaceId();
@@ -56,49 +60,43 @@ export default function RunHistory() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    setLoading(true);
     setParams(next, { replace: true });
+  };
+  const clearFilters = () => {
+    setLoading(true);
+    setParams({}, { replace: true });
   };
   const toggleStatus = (s: string) =>
     setFilter("status", (statuses.includes(s) ? statuses.filter((x) => x !== s) : [...statuses, s]).join(","));
   const hasFilters = statuses.length > 0 || !!workflowId || !!from || !!to;
 
-  const query = useCallback(
-    (cursor?: string) => {
-      const q = new URLSearchParams({ limit: String(PAGE_SIZE) });
-      if (statuses.length) q.set("status", statuses.join(","));
-      if (workflowId) q.set("workflowId", workflowId);
-      if (from) q.set("from", dayBound(from, false));
-      if (to) q.set("to", dayBound(to, true));
-      if (cursor) q.set("cursor", cursor);
-      return api.get(`/runs/workspace/${workspaceId}?${q}`);
-    },
-    [workspaceId, params]
-  );
+  // Bumped by "Try again" to refetch with the same filters.
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const load = useCallback(async () => {
-    if (!workspaceId) return;
-    setLoading(true);
-    setError("");
-    try {
-      const res = await query();
-      setRuns(res.data.runs);
-      setNextCursor(res.data.nextCursor);
-    } catch (err) {
-      setError(errorMessage(err, "Could not load runs."));
-    } finally {
-      setLoading(false);
-    }
-  }, [query, workspaceId]);
-
+  // The current response wins: a slower response for older filters is dropped.
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!workspaceId) return;
+    let current = true;
+    fetchRunsPage(workspaceId, params)
+      .then((res) => {
+        if (!current) return;
+        setRuns(res.data.runs);
+        setNextCursor(res.data.nextCursor);
+        setError("");
+      })
+      .catch((err) => current && setError(errorMessage(err, "Could not load runs.")))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
+  }, [workspaceId, params, reloadKey]);
 
   useEffect(() => {
     if (!workspaceId) return;
     api
       .get(`/workflows/${workspaceId}`)
-      .then((res) => setWorkflows((res.data || []).map((w: any) => ({ id: w.id, name: w.name }))))
+      .then((res) => setWorkflows((res.data || []).map((w: { id: string; name: string }) => ({ id: w.id, name: w.name }))))
       .catch(() => setWorkflows([]));
   }, [workspaceId]);
 
@@ -106,7 +104,7 @@ export default function RunHistory() {
     if (!nextCursor) return;
     setLoadingMore(true);
     try {
-      const res = await query(nextCursor);
+      const res = await fetchRunsPage(workspaceId, params, nextCursor);
       setRuns((prev) => [...prev, ...res.data.runs]);
       setNextCursor(res.data.nextCursor);
     } catch (err) {
@@ -174,20 +172,28 @@ export default function RunHistory() {
           <input type="date" value={to} min={from || undefined} onChange={(e) => setFilter("to", e.target.value)} className="bg-transparent border border-[var(--dash-border)] rounded-lg px-2 py-1 text-xs text-[var(--dash-text)]" />
         </label>
         {hasFilters && (
-          <button onClick={() => setParams({}, { replace: true })} className="flex items-center gap-1 text-xs font-bold text-[var(--dash-muted2)] hover:text-[var(--dash-text)] pb-1.5">
+          <button onClick={clearFilters} className="flex items-center gap-1 text-xs font-bold text-[var(--dash-muted2)] hover:text-[var(--dash-text)] pb-1.5">
             <X className="h-3.5 w-3.5" /> Clear filters
           </button>
         )}
       </div>
 
-      {error && <ErrorState message={error} onRetry={load} />}
+      {error && (
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            setLoading(true);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
 
       <div className="dash-card rounded-2xl overflow-x-auto">
         {loading ? (
           <LoadingState label="Loading runs…" />
         ) : runs.length === 0 ? (
           hasFilters ? (
-            <EmptyState title="No runs match these filters" action={<button onClick={() => setParams({}, { replace: true })} className="text-xs font-bold text-[#f17463]">Clear filters</button>} />
+            <EmptyState title="No runs match these filters" action={<button onClick={clearFilters} className="text-xs font-bold text-[#f17463]">Clear filters</button>} />
           ) : (
             <EmptyState
               title="No runs yet"

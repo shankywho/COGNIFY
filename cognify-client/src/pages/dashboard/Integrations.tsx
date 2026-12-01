@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { api } from "../../utils/api";
 
+/** Error message sent by the API, if any. */
+const apiMessage = (err: unknown): string | undefined =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+
 export const Integrations = () => {
   const [activeTab, setActiveTab] = useState<"slack" | "sheets" | "notion">("slack");
 
@@ -61,9 +65,9 @@ export const Integrations = () => {
       }
     } catch (err) {
       console.error("Slack load failed:", err);
-      // Fallback channels for display
-      setSlackChannels(["general", "ai-alerts", "ops-dashboard", "deployments"]);
-      setSelectedChannel("general");
+      setSlackChannels([]);
+      setSelectedChannel("");
+      showAlert("error", apiMessage(err) || "Could not load Slack channels. Check the Slack credentials in the vault.");
     } finally {
       setSlackLoading(false);
     }
@@ -98,13 +102,8 @@ export const Integrations = () => {
       showAlert("success", `Retrieved ${res.data.rows?.length || 0} rows from Google Sheet.`);
     } catch (err) {
       console.error("Sheets read failed:", err);
-      // Fallback rows for layout display
-      setSheetsRows([
-        ["Timestamp", "User ID", "Tokens Used", "Cost (USD)"],
-        ["2026-06-02 10:24", "usr_99f2b", "4102", "$0.0062"],
-        ["2026-06-02 11:05", "usr_33a11", "8922", "$0.0133"]
-      ]);
-      showAlert("error", "Sheets read failed. Displaying simulated spreadsheet data.");
+      setSheetsRows([]);
+      showAlert("error", apiMessage(err) || "Could not read the Google Sheet. Check the spreadsheet ID and the Google credentials.");
     } finally {
       setSheetsLoading(false);
     }
@@ -143,12 +142,8 @@ export const Integrations = () => {
       showAlert("success", `Retrieved ${res.data?.length || 0} pages from Notion Database.`);
     } catch (err) {
       console.error("Notion query failed:", err);
-      // Fallback items
-      setNotionPages([
-        { id: "p-1", title: "API Endpoint Specs", url: "https://notion.so/page1", created: "2 weeks ago" },
-        { id: "p-2", title: "Competitor Audit grid", url: "https://notion.so/page2", created: "1 month ago" }
-      ]);
-      showAlert("error", "Notion query failed. Displaying simulated workspace pages.");
+      setNotionPages([]);
+      showAlert("error", apiMessage(err) || "Could not query the Notion database. Check the database ID and the Notion credentials.");
     } finally {
       setNotionLoading(false);
     }
