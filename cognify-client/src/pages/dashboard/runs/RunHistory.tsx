@@ -18,6 +18,7 @@ interface RunRow {
   error: string | null;
   workflow: { id: string; name: string };
   steps: Record<string, number>;
+  stepTotal: number;
 }
 
 const PAGE_SIZE = 25;
@@ -217,7 +218,6 @@ export default function RunHistory() {
             </thead>
             <tbody className="text-[var(--dash-text)]">
               {runs.map((r) => {
-                const total = Object.values(r.steps).reduce((a, n) => a + n, 0);
                 const done = (r.steps.COMPLETED ?? 0) + (r.steps.CACHED ?? 0) + (r.steps.SKIPPED ?? 0);
                 return (
                   <tr
@@ -238,7 +238,7 @@ export default function RunHistory() {
                     <td className="px-4 py-3 text-[var(--dash-muted2)] whitespace-nowrap">{formatTime(r.startedAt ?? r.createdAt)}</td>
                     <td className="px-4 py-3 font-mono">{formatDuration(r.durationMs)}</td>
                     <td className="px-4 py-3 font-mono">
-                      {done}/{total || "—"}
+                      {done}/{r.stepTotal || "—"}
                       {r.steps.FAILED ? <span className="text-red-400"> · {r.steps.FAILED} failed</span> : null}
                     </td>
                     <td className="px-4 py-3 font-mono">{r.totalTokens ?? "—"}</td>

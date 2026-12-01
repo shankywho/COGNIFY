@@ -63,15 +63,18 @@ router.get("/workspace/:workspaceId", authMiddleware, workspaceAccess, async (re
         totalTokens: true,
         totalCostUsd: true,
         error: true,
-        workflow: { select: { id: true, name: true } },
+        workflow: { select: { id: true, name: true, definition: true } },
         steps: { select: { status: true } },
       },
     });
 
     const page = rows.slice(0, limit);
     res.json({
-      runs: page.map(({ steps, ...r }) => ({
+      runs: page.map(({ steps, workflow, ...r }) => ({
         ...r,
+        workflow: { id: workflow.id, name: workflow.name },
+        // Nodes in the workflow, so a run that stopped early reads e.g. 2/5, not 2/3.
+        stepTotal: Array.isArray((workflow.definition as any)?.nodes) ? (workflow.definition as any).nodes.length : steps.length,
         durationMs: r.startedAt && r.completedAt ? r.completedAt.getTime() - r.startedAt.getTime() : null,
         steps: steps.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.status]: (acc[s.status] ?? 0) + 1 }), {}),
       })),

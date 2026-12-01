@@ -41,6 +41,11 @@ describe("runs API: workspace history and run detail", () => {
     assert.deepEqual(res.body.runs.map((r: any) => r.id), [...runIds].reverse());
     const completed = res.body.runs.find((r: any) => r.id === runIds[0]);
     assert.deepEqual(completed.steps, { COMPLETED: 3 });
+    // Regression: the total was the number of steps that started, so a run
+    // that stopped early showed e.g. 2/3 for a 5-step workflow.
+    const pending = res.body.runs.find((r: any) => r.id === runIds[4]);
+    assert.deepEqual([pending.steps, pending.stepTotal], [{}, 3], "steps not started still count in the total");
+    assert.equal(completed.workflow.definition, undefined, "definition is not sent in the list");
     assert.equal(completed.workflow.name, "IT workflow");
     assert.ok(completed.durationMs >= 0);
     assert.equal(res.body.nextCursor, null);
