@@ -22,4 +22,6 @@ if [ -z "${TEST_DATABASE_URL:-}" ]; then
 fi
 
 npx prisma migrate deploy >/dev/null
-npx tsx --test --test-concurrency=1 "${@:-tests/integration/*.test.ts}"
+# Let the shell expand the default: Node 20 does not expand globs given to --test.
+[ $# -gt 0 ] || set -- tests/integration/*.test.ts
+npx tsx --test --test-concurrency=1 "$@"
