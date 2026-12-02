@@ -27,7 +27,7 @@ We adopted **Option C**:
 - **SQL-Enforced Multi-Tenancy**: All retrieval queries enforce `WHERE workspace_id = $workspaceId` at the SQL query planner level. Cross-tenant leakage is mathematically impossible without breaking PostgreSQL row visibility.
 - **Hybrid Search via Reciprocal Rank Fusion (RRF)**:
   - Dense search evaluates cosine distance using the `pgvector` operator `<=>`.
-  - Sparse search evaluates lexical BM25-equivalent relevance using `tsvector` and `websearch_to_tsquery('english', query)`.
+  - Sparse search evaluates lexical BM25-equivalent relevance using `tsvector` and `plainto_tsquery('english', query)`.
   - Both result sets are joined in PostgreSQL and ranked via RRF formula with constant $k=60$:
     $$\text{RRF Score} = \frac{1}{60 + \text{rank}_{\text{dense}}} + \frac{1}{60 + \text{rank}_{\text{sparse}}}$$
 - **Prompt-Injection Defense**: Retrieved context chunks are sanitized to strip any spoofed boundary tags (`<retrieved_context>`, `</retrieved_context>`) and wrapped into structured `<citation id="X" source="...">` blocks with a non-override system grounding directive.
@@ -38,7 +38,7 @@ flowchart TD
     
     subgraph PostgreSQL ["PostgreSQL 16 (Single ACID Boundary)"]
         Embed --> DenseSearch["pgvector Dense Search\n(Cosine Distance <=>)"]
-        Query --> SparseSearch["tsvector Sparse Search\n(websearch_to_tsquery)"]
+        Query --> SparseSearch["tsvector Sparse Search\n(plainto_tsquery)"]
         
         DenseSearch --> Guard["SQL Tenant Filter:\nWHERE workspace_id = :wsId"]
         SparseSearch --> Guard
@@ -57,7 +57,7 @@ flowchart TD
 ### Positive
 - **Guaranteed Tenant Isolation**: Workspace boundary check is embedded into the indexed relational query.
 - **Zero Synchronization Drift**: When a document or workspace is deleted, PostgreSQL `ON DELETE CASCADE` instantly purges vectors without orphaned artifacts in external services.
-- **High Recall & Precision**: Exact error codes (`P2002`) and natural language semantics are retrieved with equal accuracy.
+- **Two retrieval signals**: keyword search catches exact identifiers (`P2002`) that dense search can miss. Retrieval quality has not been measured.
 - **Lower Infrastructure Costs**: No external vector DB subscriptions or egress bandwidth charges.
 
 ### Negative & Mitigations

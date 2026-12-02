@@ -1,13 +1,13 @@
 # Cognify Technical Architecture
 
-Cognify is an AI operations and multi-agent workflow orchestration platform designed to build, execute, and monitor deterministic automation pipelines and autonomous agent systems.
+Cognify is a durable workflow engine for AI agents: workflows run on BullMQ workers, every step is saved in Postgres, and failed runs can resume from the failed step.
 
 ```mermaid
 flowchart TD
     subgraph Client ["Frontend (cognify-client/)"]
         UI["React 19 + Tailwind v4"]
         Canvas["React Flow (@xyflow/react)"]
-        State["Zustand + TanStack Query"]
+        ApiClient["Axios + Socket.io client"]
     end
 
     subgraph Gateway ["API Server (cognify-server/) - SERVICE_ROLE=api"]
@@ -56,7 +56,7 @@ flowchart TD
 * **Framework**: React 19, TypeScript, Vite.
 * **Canvas Engine**: `@xyflow/react` (React Flow) paired with `dagre` layout algorithms for deterministic directed graph rendering.
 * **UI Layer**: Tailwind CSS v4, Motion, Lucide icons, and Radix UI primitives.
-* **State Management**: Zustand store, TanStack React Query, Axios client with bearer token interception.
+* **State and data**: React component state; an Axios client attaches the bearer token; run updates arrive over Socket.io.
 
 ### 2. Backend Server (`cognify-server/`)
 * **Runtime**: Node.js, Express 5, TypeScript.
@@ -64,7 +64,7 @@ flowchart TD
   * `all`: Runs API server, WebSockets, Redis subscribers, and BullMQ worker pools (default for local development).
   * `api`: Dedicated HTTP REST API, SSE endpoints, Socket.io server with Redis adapter fan-out, and Redis Pub/Sub run event subscriber.
   * `worker`: Headless BullMQ consumers with dedicated concurrency pools and a lightweight `/health` probe.
-* **Rate Limiting**: Atomic Redis Lua token bucket sliding window (`rateLimiter.ts`) eliminating race conditions across horizontally scaled pods.
+* **Rate Limiting**: Atomic Redis Lua sliding-window log (`rateLimiter.ts`) eliminating race conditions across horizontally scaled pods.
 * **Observability**: Winston structured JSON logging and optional Sentry error tracking.
 
 ### 3. Database & Storage Layer (`cognify-server/prisma/`)
@@ -75,7 +75,7 @@ flowchart TD
 ### 4. Background Queues & Workers (`cognify-server/src/queues/`)
 * **Queue Engine**: BullMQ backed by Redis.
 * **Isolated Queues**:
-  * `workflow-exec` (concurrency: 5): Processes DAG workflow runs with topological sorting, step-level replay skipping, and backpressure load shedding.
+  * `workflow-exec` (concurrency: 5): Runs workflow graphs with per-step state and retries; the API rejects new runs when the queue is too deep.
   * `doc-ingest` (concurrency: 2): Asynchronous file parsing, chunking, and vector embedding generation.
-  * `ai-processing`: Background batch LLM tasks and offline processing.
+  * `ai-processing`: placeholder queue fed by one chat route; its worker does no real work yet.
 * **Dead-Letter Queue (DLQ)**: Retries failed jobs up to 3 times with exponential backoff before persisting to dead-letter storage.

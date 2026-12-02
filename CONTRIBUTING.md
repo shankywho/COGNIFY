@@ -11,7 +11,7 @@ Cognify is organized with an **Exposed Top-Level Architecture** so that every co
 * **[cognify-client/](cognify-client/)**: Frontend Single Page Application built with React 19, TypeScript, Vite, and Tailwind CSS.
   * `src/components/`: Reusable UI primitives, layout widgets, marketing components, and canvas visualizations.
   * `src/pages/`: Route views divided into `dashboard/` (SaaS cockpit) and `landingpage/` (marketing & onboarding).
-  * `src/context/`, `src/hooks/`, `src/constants/`, `src/icons/`, `src/lib/`: Modular application utilities, state providers, and assets.
+  * `src/context/`, `src/constants/`, `src/icons/`, `src/lib/`: Modular application utilities, state providers, and assets.
   * `@/*`: Standard path alias mapping directly to `src/*`.
 
 * **[cognify-server/](cognify-server/)**: Backend API and automation worker services built with Express 5, TypeScript, Prisma ORM, and BullMQ.
@@ -22,7 +22,7 @@ Cognify is organized with an **Exposed Top-Level Architecture** so that every co
 
 * **[cognify-server/prisma/](cognify-server/prisma/)**: PostgreSQL data models, Prisma schema, migration history, and seed scripts.
 
-* **[docker/](docker/)**: Container configurations (`docker-compose.yml`, `Dockerfile.server`, `Dockerfile.web`).
+* **[docker/](docker/)**: Container images (`Dockerfile.server`, `Dockerfile.web`, `nginx.conf`); `docker-compose.yml` is at the root.
 
 * **[docs/](docs/)**: In-depth technical documentation:
   * `ARCHITECTURE.md`: High-level system design and data flow.
@@ -87,6 +87,10 @@ Verify the entire repository before submitting a pull request:
 ```bash
 # Build both web and server
 npm run build
+
+# Tests: unit, then integration (needs Docker)
+npm test
+npm run test:integration --workspace=cognify-server
 
 # Or build individually
 npm run build:web

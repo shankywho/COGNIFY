@@ -6,7 +6,7 @@
 ## Context & Problem Statement
 In Cognify, workloads span two vastly different operational profiles:
 1. **Interactive Workflow Orchestration (`workflow-exec`)**: Multi-step acyclic DAGs executing agent routing, LLM inferences (slow, network-bound calls), conditional branching, and API webhooks.
-2. **Heavy Document Ingestion (`doc-ingest`)**: PDF parsing, text extraction, recursive sliding-window chunking, and batch OpenAI text-embedding-3-small generation (latency 2s–60s).
+2. **Heavy Document Ingestion (`doc-ingest`)**: PDF parsing, text extraction, recursive sliding-window chunking, and batch OpenAI text-embedding-ada-002 generation (latency 2s–60s).
 
 ### The Architectural Failure Mode of Shared Queues
 Running these heterogeneous workloads through a unified Redis queue resulted in:
@@ -26,8 +26,8 @@ We adopted **Option C**:
   - `doc-ingest`: Concurrency = 2, dedicated to CPU-heavy parsing and rate-limited embedding batch calls.
 - **Dead-Letter Handling (DLQ)**: Configured with 3 retry attempts, exponential backoff (BullMQ `exponential`, base delay 1000 ms: 1 s, then 2 s), and failure retention in Redis for post-mortem analysis.
 - **Granular Step-Level Replay**:
-  - Every step transition is persisted in PostgreSQL under `RunStep` (`PENDING -> RUNNING -> COMPLETED | FAILED | SKIPPED`).
-  - When replaying or retrying a failed run from step $N$, the engine identifies previously completed steps ($1 \dots N-1$), marks them as `SKIPPED`, and hydrates downstream nodes with their cached `outputJson`.
+  - Every step transition is persisted in PostgreSQL under `RunStep` (`RUNNING -> COMPLETED | FAILED`, plus `SKIPPED`, `CACHED`, `WAITING_APPROVAL`, `CANCELLED`).
+  - When replaying or retrying a failed run from step $N$, the engine identifies previously completed steps ($1 \dots N-1$), marks them as `CACHED`, and hydrates downstream nodes with their cached `outputJson`.
   - Upstream LLM inferences are completely bypassed, preventing duplicate credit deductions and eliminating extraneous external side effects.
 
 ```mermaid
@@ -39,7 +39,7 @@ flowchart TD
     subgraph WorkflowWorker ["Workflow Execution Loop"]
         WQueue --> Worker["Workflow Worker"]
         Worker --> StepCheck{"Step Previously Completed?"}
-        StepCheck -->|"Yes (Cache Hit)"| Skip["Mark SKIPPED (0 Cost / 0 Latency)"]
+        StepCheck -->|"Yes (Cache Hit)"| Skip["Mark CACHED (not run again)"]
         StepCheck -->|"No"| Exec["Execute Step (LLM / Tool / API)"]
         Exec --> StepDB[("Prisma: RunStep State Machine")]
         Skip --> StepDB
@@ -54,7 +54,7 @@ flowchart TD
 
 ### Positive
 - **Deterministic Latency Isolation**: Document uploads can no longer saturate or degrade execution speeds of critical user workflows.
-- **Cost Reduction on Retries**: Replay copies finished steps as `CACHED`, so their LLM calls are neither repeated nor billed. The saving depends on where the failure is; it has not been benchmarked yet (Phase 4).
+- **Cost Reduction on Retries**: Replay copies finished steps as `CACHED`, so their LLM calls are neither repeated nor billed. The saving depends on where the failure is; it has not been measured.
 - **Full Operational Auditability**: Step latencies, token counts, and input/output JSON blobs are immutably preserved per node attempt in `run_steps`.
 
 ### Negative & Mitigations

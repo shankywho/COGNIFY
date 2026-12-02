@@ -2,7 +2,7 @@
   "name": "cognify",
   "version": "1.0.0",
   "private": true,
-  "description": "Enterprise AI Operations & Multi-Agent Orchestration Platform",
+  "description": "A durable workflow engine for AI agents: failed runs resume from the failed step.",
   "workspaces": [
     "cognify-client",
     "cognify-server"
