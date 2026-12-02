@@ -224,7 +224,7 @@ function Hero() {
             </h1>
 
             <p className="mt-5 max-w-xl text-pretty text-base md:text-lg text-zinc-400 leading-relaxed font-normal">
-              Cognify combines a visual DAG canvas, isolated BullMQ worker pools, hybrid vector memory, and self-healing LLM circuit breakers into a unified production runtime.
+              Cognify combines a visual DAG canvas, isolated BullMQ worker pools, hybrid vector memory, and LLM circuit breakers with provider fallback into one runtime.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -294,13 +294,13 @@ function Hero() {
 /* ----------------------------- SUPPORTED ECOSYSTEM TICKER ----------------------------- */
 function EcosystemTicker() {
   const items = [
-    { name: "Claude 3.5 Sonnet", type: "Anthropic LLM" },
-    { name: "GPT-4o & o1", type: "OpenAI LLM" },
-    { name: "Llama 3.3 70B", type: "Groq LPU" },
-    { name: "DeepSeek V3", type: "Reasoning LLM" },
+    { name: "Llama 3.3 70B", type: "Groq" },
+    { name: "Llama 3.1 8B", type: "Groq" },
+    { name: "GPT-4o", type: "Mesh API" },
+    { name: "GPT-4o mini", type: "Mesh API" },
     { name: "pgvector 1536d", type: "Vector Memory" },
     { name: "Redis 7 & BullMQ", type: "Distributed Queue" },
-    { name: "Docker & PM2", type: "Self-Hosted" },
+    { name: "Docker Compose", type: "Self-Hosted" },
     { name: "Stripe & Razorpay", type: "Billing Webhooks" },
   ];
 
@@ -334,55 +334,49 @@ const SEEDED_WORKFLOWS = [
   {
     id: "support-triage",
     label: "Support Triage",
-    file: "workspace / support-triage-mesh.dag",
+    file: "workspace / support-ticket-triage.dag",
     nodes: [
-      { id: "trigger", x: "18px", y: "35px", kind: "Trigger", name: "Inbound Webhook", latency: "8ms" },
-      { id: "classifier", x: "170px", y: "115px", kind: "Agent", name: "Intent Classifier", latency: "142ms" },
-      { id: "memory", x: "330px", y: "35px", kind: "Memory", name: "Hybrid RAG Search", latency: "38ms" },
-      { id: "action", x: "330px", y: "195px", kind: "Action", name: "Action Executor", latency: "214ms" },
+      { id: "trigger", x: "18px", y: "35px", kind: "Trigger", name: "New Ticket" },
+      { id: "classifier", x: "170px", y: "115px", kind: "Condition", name: "Charge Dispute?" },
+      { id: "memory", x: "330px", y: "35px", kind: "AI", name: "Billing Reply" },
+      { id: "action", x: "330px", y: "195px", kind: "AI", name: "General Reply" },
     ],
     logs: [
-      { t: "14:20:01.102", k: "TRIGGER", v: "> incoming support ticket #4819" },
-      { t: "14:20:01.244", k: "CLASSIFIER", v: "> intent: billing_dispute (confidence: 0.98)" },
-      { t: "14:20:01.282", k: "RAG_SEARCH", v: "> retrieved 3 policy chunks via RRF (38ms)" },
-      { t: "14:20:01.496", k: "DECISION", v: "> dispatched action to downstream webhook" },
-      { t: "14:20:01.520", k: "COMPLETED", v: "> run_8f29 finished in 402ms (1 cached step)" },
+      { k: "TRIGGER", v: "> incoming support ticket" },
+      { k: "CONDITION", v: "> ticket mentions a charge: true" },
+      { k: "AI", v: "> billing reply drafted, other branch skipped" },
     ],
   },
   {
-    id: "grounded-rag",
-    label: "Grounded RAG",
-    file: "workspace / grounded-rag-pipeline.dag",
+    id: "order-notice",
+    label: "Order Notice",
+    file: "workspace / order-shipped-notice.dag",
     nodes: [
-      { id: "trigger", x: "18px", y: "35px", kind: "Trigger", name: "Doc Ingest Event", latency: "4ms" },
-      { id: "classifier", x: "170px", y: "115px", kind: "Transform", name: "Semantic Chunker", latency: "88ms" },
-      { id: "memory", x: "330px", y: "35px", kind: "Embed", name: "pgvector 1536d", latency: "164ms" },
-      { id: "action", x: "330px", y: "195px", kind: "Store", name: "HNSW Knowledge Index", latency: "52ms" },
+      { id: "trigger", x: "18px", y: "35px", kind: "Trigger", name: "Order Shipped" },
+      { id: "classifier", x: "170px", y: "115px", kind: "AI", name: "Write Notification" },
+      { id: "memory", x: "330px", y: "35px", kind: "HTTP", name: "Send Webhook" },
+      { id: "action", x: "330px", y: "195px", kind: "Action", name: "Notify Slack" },
     ],
     logs: [
-      { t: "10:14:02.010", k: "TRIGGER", v: "> s3://docs/q4_architecture.pdf detected" },
-      { t: "10:14:02.098", k: "CHUNKER", v: "> extracted 42 chunks (size: 512, overlap: 64)" },
-      { t: "10:14:02.262", k: "EMBEDDER", v: "> text-embedding-3-small generated 1536d vectors" },
-      { t: "10:14:02.314", k: "INDEXER", v: "> HNSW index updated (SQL isolation enforced)" },
-      { t: "10:14:02.330", k: "COMPLETED", v: "> doc ingest completed in 308ms" },
+      { k: "TRIGGER", v: "> order 1042 shipped" },
+      { k: "AI", v: "> notification written" },
+      { k: "HTTP", v: "> webhook sent with an idempotency key" },
     ],
   },
   {
-    id: "pr-reviewer",
-    label: "PR Reviewer",
-    file: "workspace / automated-code-pr-reviewer.dag",
+    id: "refund-review",
+    label: "Refund Review",
+    file: "workspace / refund-review.dag",
     nodes: [
-      { id: "trigger", x: "18px", y: "35px", kind: "Trigger", name: "GitHub Webhook", latency: "12ms" },
-      { id: "classifier", x: "170px", y: "115px", kind: "Agent", name: "AST Diff Extractor", latency: "96ms" },
-      { id: "memory", x: "330px", y: "35px", kind: "Security", name: "Circuit Breaker Linter", latency: "74ms" },
-      { id: "action", x: "330px", y: "195px", kind: "Dispatch", name: "PR Comment Dispatch", latency: "182ms" },
+      { id: "trigger", x: "18px", y: "35px", kind: "Trigger", name: "Refund Request" },
+      { id: "classifier", x: "170px", y: "115px", kind: "AI", name: "Draft Decision" },
+      { id: "memory", x: "330px", y: "35px", kind: "Approval", name: "Manager Approval" },
+      { id: "action", x: "330px", y: "195px", kind: "HTTP", name: "Update CRM" },
     ],
     logs: [
-      { t: "16:45:10.012", k: "TRIGGER", v: "> pull_request.opened #142 (repo: core-api)" },
-      { t: "16:45:10.108", k: "DIFF", v: "> parsed diff: +184 lines across 4 files" },
-      { t: "16:45:10.182", k: "LINTER", v: "> verified LLMGateway circuit breaker patterns" },
-      { t: "16:45:10.364", k: "DISPATCH", v: "> posted review summary to GitHub PR #142" },
-      { t: "16:45:10.380", k: "COMPLETED", v: "> automated review finished in 364ms" },
+      { k: "TRIGGER", v: "> refund requested" },
+      { k: "AI", v: "> decision drafted" },
+      { k: "APPROVAL", v: "> run waits for a manager" },
     ],
   },
 ];
@@ -541,8 +535,7 @@ function WorkflowVisual() {
                 style={{ left: node.x, top: node.y }}
                 kind={node.kind}
                 name={node.name}
-                latency={status === "done" ? node.latency : undefined}
-                status={status}
+                                status={status}
               />
             );
           })}
@@ -558,7 +551,6 @@ function WorkflowVisual() {
         <div className="space-y-0.5 truncate text-left">
           {currentWf.logs.slice(0, activeStep === 4 ? 3 : Math.max(1, activeStep)).map((l, idx) => (
             <div key={idx} className="truncate">
-              <span className="text-zinc-500">[{l.t}]</span>{" "}
               <span className="text-zinc-300 font-semibold">{l.k}:</span>{" "}
               <span className="text-zinc-400">{l.v}</span>
             </div>
@@ -573,13 +565,11 @@ function Node({
   style,
   kind,
   name,
-  latency,
   status = "done",
 }: {
   style: React.CSSProperties;
   kind: string;
   name: string;
-  latency?: string;
   status?: "pending" | "busy" | "done";
 }) {
   return (
@@ -617,7 +607,7 @@ function Node({
                 : "border-zinc-800 bg-zinc-900 text-zinc-500"
           }`}
         >
-          {status === "done" ? latency || "DONE" : status}
+          {status}
         </span>
       </div>
       <div className="mt-1 text-[11px] font-semibold text-white tracking-tight truncate">
@@ -635,7 +625,7 @@ function EngineeringInvariants() {
     { label: "Vector Memory", value: "1536-dim", sub: "pgvector HNSW + Full-Text" },
     { label: "Credit Ledger", value: "Atomic", sub: "Reserve, Settle, Refund" },
     { label: "LLM Failover", value: "Breaker", sub: "Primary + Fallback Provider" },
-    { label: "Example Workflows", value: "3", sub: "Seeded On First Run" },
+    { label: "Example Workflows", value: "3", sub: "In The Guest Demo" },
   ];
 
   return (
@@ -679,7 +669,7 @@ function ArchitectureSection() {
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              {["Topological DAG Ordering", "Resume From Failed Step", "SQL-Enforced Multi-Tenancy"].map((t) => (
+              {["Topological DAG Ordering", "Resume From Failed Step", "Workspace-Scoped Queries"].map((t) => (
                 <span key={t} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border border-white/10 bg-white/5 text-zinc-300">
                   <Check className="size-3 text-white" />
                   {t}
@@ -692,15 +682,15 @@ function ArchitectureSection() {
             <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/80 p-5 shadow-xl text-left">
               <div className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-400 mb-3 flex items-center justify-between">
                 <span>Infrastructure Comparison</span>
-                <span className="text-[10px] text-zinc-500">PRODUCTION INVARIANTS</span>
+                <span className="text-[10px] text-zinc-500">ENGINE INVARIANTS</span>
               </div>
               <div className="space-y-3">
                 <div className="rounded-xl border border-red-950/40 bg-red-950/10 p-3.5">
                   <div className="text-[13px] font-semibold text-zinc-200">
-                    Fragile Ad-Hoc Scripts & Celery
+                    Ad-Hoc Scripts
                   </div>
                   <div className="mt-1 text-[11.5px] text-zinc-400 leading-relaxed font-sans">
-                    Head-of-line queue blocking, unhandled 429 timeouts, cross-workspace vector data leaks, and lost execution states on worker crash.
+                    You handle queueing, provider rate limits, tenant filtering and state lost on a worker crash yourself.
                   </div>
                 </div>
 
@@ -710,7 +700,7 @@ function ArchitectureSection() {
                     <span className="font-mono text-[9.5px] uppercase px-1.5 py-0.5 rounded border border-white/20 bg-white/10 text-white">Cognify Runtime</span>
                   </div>
                   <div className="mt-1 text-[11.5px] text-zinc-300 leading-relaxed font-sans">
-                    Isolated BullMQ worker pools, step-level replay that reuses completed steps, SQL-enforced multi-tenancy, and LLM circuit breakers with automatic failover.
+                    Isolated BullMQ worker pools, step-level replay that reuses completed steps, workspace-scoped queries, and LLM circuit breakers with automatic failover.
                   </div>
                 </div>
               </div>
@@ -729,14 +719,14 @@ function ArchitectureSection() {
                     <Zap className="size-3 text-zinc-400" />
                     O(1) Credit Lock
                   </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">Zero table locks via atomic balance guards</div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5">Atomic conditional balance update</div>
                 </div>
                 <div className="p-2.5 rounded-lg border border-white/5 bg-zinc-900/50">
                   <div className="text-white font-semibold flex items-center gap-1.5">
                     <RotateCw className="size-3 text-zinc-400" />
                     LLM Circuit Breaker
                   </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">Sub-second failover on consecutive 429s</div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5">Falls back to a second provider</div>
                 </div>
                 <div className="p-2.5 rounded-lg border border-white/5 bg-zinc-900/50">
                   <div className="text-white font-semibold flex items-center gap-1.5">
@@ -785,48 +775,28 @@ function FeatureMultiAgent() {
 
   const agents = [
     {
-      name: "Code Reviewer",
-      model: "claude-3.5-sonnet",
-      task: "PR AST Analysis",
-      latency: "1.4s",
-      load: 68,
-      prompt: "Extract AST diffs, detect memory leaks and race conditions, and generate inline GitHub comments with verified fix patches.",
-      tools: ["AST Diff Parser", "Git PR Webhook", "Linter Validator"],
-      temperature: 0.2,
-      maxTokens: 4096,
+      name: "Code",
+      task: "Software",
+      prompt: "Write clean code, debug and explain root causes, and review for correctness, performance and security.",
+      tools: ["Code Review", "Debugging", "Refactoring"],
     },
     {
-      name: "RAG Synthesizer",
-      model: "gpt-4o",
-      task: "Dense RRF Fusion",
-      latency: "840ms",
-      load: 52,
-      prompt: "Execute Reciprocal Rank Fusion on pgvector embeddings and full-text keywords. Ground responses with strict source citations.",
-      tools: ["pgvector 1536d", "BM25 TsVector", "Source Grounding"],
-      temperature: 0.3,
-      maxTokens: 2048,
+      name: "Research",
+      task: "Synthesis",
+      prompt: "Summarize complex topics, structure the answer, and highlight trade-offs and evidence.",
+      tools: ["Summaries", "Trade-offs"],
     },
     {
-      name: "Triage Classifier",
-      model: "groq-llama-3.3",
-      task: "Intent Matching",
-      latency: "48ms",
-      load: 24,
-      prompt: "Classify incoming payload intent into billing dispute, technical outage, or tier upgrade with a strict JSON schema.",
-      tools: ["Low-Latency Model", "JSON Schema Output", "Webhook Router"],
-      temperature: 0.1,
-      maxTokens: 512,
+      name: "Business",
+      task: "Strategy",
+      prompt: "Give actionable go-to-market advice and analyze business models, pricing and unit economics.",
+      tools: ["Pricing", "Growth"],
     },
     {
-      name: "Security Boundary",
-      model: "mesh-guard",
-      task: "Injection Defense",
-      latency: "14ms",
-      load: 12,
-      prompt: "Detect prompt injection boundaries, strip malicious XML delimiter tags, and enforce AES-256-GCM credential envelope checks.",
-      tools: ["Prompt Shield", "XML Strip Filter", "AES-256-GCM Vault"],
-      temperature: 0.0,
-      maxTokens: 256,
+      name: "Analytics",
+      task: "Data",
+      prompt: "Interpret metrics and trends, find bottlenecks and anomalies, and recommend action items.",
+      tools: ["Metrics", "Anomalies"],
     },
   ];
 
@@ -839,10 +809,10 @@ function FeatureMultiAgent() {
           <SectionHeader
             eyebrow="01 — SPECIALIZED AUTONOMY"
             title="Coordinate specialized agents without infrastructure chaos."
-            desc="Every pipeline executes focused agents on optimal LLMs. Cognify enforces topological DAG sequencing, isolated memory boundaries, and step-level retry checkpoints automatically."
+            desc="AI steps run built-in personas on the model you choose. Cognify runs steps in topological order, scopes memory to the workspace, and checkpoints every step."
           />
           <div className="mt-6 flex flex-wrap gap-2">
-            {["Independent Agent Memory", "Dynamic Model Routing", "JSON Schema Validation"].map((tag) => (
+            {["Workspace Memory", "Per-Step Model Choice", "Structured JSON Output"].map((tag) => (
               <span key={tag} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border border-white/10 bg-white/5 text-zinc-300">
                 <Check className="size-3 text-white" />
                 {tag}
@@ -856,7 +826,7 @@ function FeatureMultiAgent() {
             <div className="mb-4 flex items-center justify-between border-b border-zinc-800/80 pb-3">
               <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-300">
                 <Layers className="size-3.5 text-white" />
-                <span>agent.registry · 4 active worker pods</span>
+                <span>agent.personas · prompt presets</span>
               </div>
               <span className="font-mono text-[10px] text-zinc-500 uppercase">Click Agent To Inspect</span>
             </div>
@@ -879,27 +849,19 @@ function FeatureMultiAgent() {
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[13px] font-semibold text-white">{a.name}</div>
-                        <div className="font-mono text-[10px] text-zinc-400">{a.model}</div>
+                        
                       </div>
                       <span className={`font-mono text-[8.5px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${
                         isSelected
                           ? "border-white bg-white !text-black font-semibold"
                           : "border-white/20 bg-white/5 text-zinc-300"
                       }`}>
-                        {isSelected ? "selected" : "active"}
+                        {isSelected ? "selected" : "persona"}
                       </span>
                     </div>
 
                     <div className="mt-2.5 flex justify-between font-mono text-[10px] text-zinc-400 border-t border-zinc-800/60 pt-2">
                       <span>Task: <span className="text-zinc-200">{a.task}</span></span>
-                      <span>{a.latency}</span>
-                    </div>
-
-                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-zinc-800">
-                      <div
-                        className="h-full bg-white transition-all duration-500"
-                        style={{ width: `${a.load}%` }}
-                      />
                     </div>
                   </button>
                 );
@@ -911,9 +873,9 @@ function FeatureMultiAgent() {
               <div className="flex items-center justify-between text-zinc-400 pb-2 border-b border-zinc-800 text-[10px] uppercase tracking-wider">
                 <span className="flex items-center gap-1.5 text-white font-semibold">
                   <Sliders className="size-3 text-zinc-400" />
-                  {currentAgent.name} Runtime Persona
+                  {currentAgent.name} Persona
                 </span>
-                <span>Temp: {currentAgent.temperature} · MaxTokens: {currentAgent.maxTokens}</span>
+                <span>Prompt summary</span>
               </div>
               <p className="mt-2 text-zinc-300 text-[11.5px] font-sans leading-relaxed">
                 "{currentAgent.prompt}"
@@ -943,7 +905,7 @@ function FeatureMemory() {
       label: "Refund Policy & Idempotency",
       results: [
         { title: "enterprise_refund_policy_v2.md", score: "0.96", type: "Cosine <=> RRF", match: "Matches: refund clause, dispute window, and webhook settlement." },
-        { title: "idempotency_key_settlement_flow.ts", score: "0.93", type: "BM25 Lexical", match: "Matches: Redis idempotency key settlement and token ledger." },
+        { title: "idempotency_key_settlement_flow.ts", score: "0.93", type: "Full-Text Rank", match: "Matches: Redis idempotency key settlement and token ledger." },
         { title: "workspace_rbac_audit_trail.sql", score: "0.89", type: "Hybrid Rank", match: "Matches: tenant isolation WHERE workspace_id check." },
       ]
     },
@@ -953,7 +915,7 @@ function FeatureMemory() {
       label: "JWT Auth & Edge Verification",
       results: [
         { title: "auth_jwt_validator_middleware.ts", score: "0.98", type: "Cosine <=> RRF", match: "Matches: RSA-256 verify, exp claim validation, clock skew." },
-        { title: "redis_session_revocation_store.ts", score: "0.94", type: "BM25 Lexical", match: "Matches: instant session invalidation blacklist." },
+        { title: "redis_session_revocation_store.ts", score: "0.94", type: "Full-Text Rank", match: "Matches: instant session invalidation blacklist." },
         { title: "rate_limiter_auth_endpoints.ts", score: "0.88", type: "Hybrid Rank", match: "Matches: sliding window rate limiter for login routes." },
       ]
     },
@@ -963,7 +925,7 @@ function FeatureMemory() {
       label: "Sliding Window Rate Limiter",
       results: [
         { title: "rate_limit_redis_sliding_window.ts", score: "0.97", type: "Cosine <=> RRF", match: "Matches: ZREMRANGEBYSCORE + ZADD atomic pipeline." },
-        { title: "token_bucket_backpressure_queue.ts", score: "0.91", type: "BM25 Lexical", match: "Matches: BullMQ queue pause on 503 backpressure." },
+        { title: "token_bucket_backpressure_queue.ts", score: "0.91", type: "Full-Text Rank", match: "Matches: BullMQ queue pause on 503 backpressure." },
         { title: "api_gateway_throttle_policy.yaml", score: "0.86", type: "Hybrid Rank", match: "Matches: per-workspace tier quota boundaries." },
       ]
     }
@@ -982,7 +944,7 @@ function FeatureMemory() {
             desc="Unified PostgreSQL storage with pgvector and full-text search. Reciprocal Rank Fusion (k=60) merges dense semantic similarity with exact sparse keywords under strict WHERE workspace_id boundaries."
           />
           <div className="mt-6 flex flex-wrap gap-2">
-            {["1536-dim PostgreSQL Embeddings", "RRF k=60 Fusion", "Zero Cross-Workspace Leakage"].map((tag) => (
+            {["1536-dim PostgreSQL Embeddings", "RRF k=60 Fusion", "Workspace-Scoped Queries"].map((tag) => (
               <span key={tag} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border border-white/10 bg-white/5 text-zinc-300">
                 <Check className="size-3 text-white" />
                 {tag}
@@ -1044,9 +1006,9 @@ function FeatureMemory() {
             </div>
 
             <div className="mt-3.5 flex justify-between border-t border-zinc-800/80 pt-3 font-mono text-[10.5px] text-zinc-400">
-              <span>HNSW Index (m=16, ef=64)</span>
-              <span>Latency: 34ms</span>
-              <span>SQL Isolation: Enforced</span>
+              <span>HNSW (m=16, ef_construction=64)</span>
+              <span>Illustrative results</span>
+              <span>Filtered by workspace</span>
             </div>
           </div>
         </div>
@@ -1055,31 +1017,38 @@ function FeatureMemory() {
   );
 }
 
+// Demo sample 3, trimmed: node positions are omitted.
+const WORKFLOW_JSON = `{
+  "nodes": [
+    { "id": "w1", "type": "triggerNode", "data": { "label": "Trigger" } },
+    { "id": "w2", "type": "aiNode",
+      "data": { "label": "Write notification",
+                "prompt": "Write a one-line notification that order 1042 has shipped." } },
+    { "id": "w3", "type": "httpNode",
+      "data": { "label": "Send webhook", "method": "POST",
+                "url": "https://hooks.example.com",
+                "retry": { "maxAttempts": 3, "backoffMs": 1000, "backoff": "exponential" },
+                "timeoutMs": 5000 } }
+  ],
+  "edges": [
+    { "id": "e1", "source": "w1", "target": "w2" },
+    { "id": "e2", "source": "w2", "target": "w3" }
+  ]
+}`;
+
 /* ----------------------------- FEATURE MONITORING & DEVELOPER SDK ----------------------------- */
 function FeatureMonitoring() {
   const [activeTab, setActiveTab] = useState<"trace" | "sdk">("trace");
   const [copiedCode, setCopiedCode] = useState(false);
 
   const steps = [
-    { name: "Trigger Check", duration: "0ms", state: "CACHED" },
-    { name: "DAG Topological Sort", duration: "0ms", state: "CACHED" },
-    { name: "Credit Hold Reservation", duration: "12ms", state: "200 OK" },
-    { name: "LLM Primary (Groq)", duration: "488ms", state: "200 OK" },
-    { name: "Action Webhook Dispatch", duration: "104ms", state: "200 OK" },
+    { name: "Trigger", state: "CACHED" },
+    { name: "Write notification (AI)", state: "CACHED" },
+    { name: "Send webhook (HTTP)", state: "COMPLETED" },
   ];
 
   const handleCopyCode = () => {
-    const rawCode = `import { defineWorkflow, agentNode, memoryNode, actionNode } from "@cognify/sdk";
-
-export default defineWorkflow({
-  id: "support-triage-mesh",
-  circuitBreaker: { maxRetries: 3, timeoutMs: 5000 },
-  nodes: [
-    agentNode("intent", { model: "groq/llama-3.3", replayCache: true }),
-    memoryNode("rag", { algorithm: "RRF(k=60)", tenantIsolation: true }),
-    actionNode("dispatch", { channel: "escalations", idempotent: true }),
-  ],
-});`;
+    const rawCode = WORKFLOW_JSON;
     navigator.clipboard.writeText(rawCode);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
@@ -1092,7 +1061,7 @@ export default defineWorkflow({
           <SectionHeader
             eyebrow="03 — REALTIME OBSERVABILITY & DX"
             title="Inspect every token, latency, and step replay state."
-            desc="Every execution emits monotonic distributed sequence events over Redis Pub/Sub to Socket.io clients. If an upstream LLM node fails, retrying re-executes only downstream nodes."
+            desc="Every execution emits monotonic distributed sequence events over Redis Pub/Sub to Socket.io clients. If an upstream LLM node fails, retrying re-executes from the failed step."
           />
           <div className="mt-6 flex flex-wrap gap-2">
             {["Monotonic Redis INCR Sequence", "Resume From Failed Step", "LLM Circuit Breakers"].map((tag) => (
@@ -1119,7 +1088,7 @@ export default defineWorkflow({
                 >
                   <span className="flex items-center gap-1.5">
                     <LineChart className="size-3" />
-                    trace.run_9b14
+                    trace.replay
                   </span>
                 </button>
                 <button
@@ -1133,7 +1102,7 @@ export default defineWorkflow({
                 >
                   <span className="flex items-center gap-1.5">
                     <FileCode className="size-3" />
-                    workflow.dag.ts
+                    workflow.json
                   </span>
                 </button>
               </div>
@@ -1165,7 +1134,6 @@ export default defineWorkflow({
                       <span>{s.name}</span>
                     </div>
                     <div className="flex items-center gap-3 text-zinc-400">
-                      <span>{s.duration}</span>
                       <span
                         className={`rounded border px-1.5 py-0.5 text-[9.5px] ${
                           s.state === "CACHED"
@@ -1180,37 +1148,9 @@ export default defineWorkflow({
                 ))}
               </div>
             ) : (
-              /* High-contrast syntax-highlighted code block */
-              <div className="mt-3.5 p-4 rounded-xl border border-zinc-800 bg-black font-mono text-[11px] leading-relaxed overflow-x-auto text-left">
-                <div className="text-zinc-500">// TypeScript DAG Pipeline definition</div>
-                <div>
-                  <span className="text-purple-400">export default</span> <span className="text-sky-300">defineWorkflow</span>(&#123;
-                </div>
-                <div className="pl-4">
-                  id: <span className="text-emerald-300">"support-triage-mesh"</span>,
-                </div>
-                <div className="pl-4">
-                  circuitBreaker: &#123; maxRetries: <span className="text-amber-300">3</span>, timeoutMs: <span className="text-amber-300">5000</span> &#125;,
-                </div>
-                <div className="pl-4">
-                  nodes: [
-                </div>
-                <div className="pl-8">
-                  <span className="text-sky-300">agentNode</span>(<span className="text-emerald-300">"intent"</span>, &#123; model: <span className="text-emerald-300">"groq/llama-3.3"</span>, replayCache: <span className="text-amber-300">true</span> &#125;),
-                </div>
-                <div className="pl-8">
-                  <span className="text-sky-300">memoryNode</span>(<span className="text-emerald-300">"rag"</span>, &#123; algorithm: <span className="text-emerald-300">"RRF(k=60)"</span>, tenantIsolation: <span className="text-amber-300">true</span> &#125;),
-                </div>
-                <div className="pl-8">
-                  <span className="text-sky-300">actionNode</span>(<span className="text-emerald-300">"dispatch"</span>, &#123; channel: <span className="text-emerald-300">"escalations"</span>, idempotent: <span className="text-amber-300">true</span> &#125;),
-                </div>
-                <div className="pl-4">
-                  ],
-                </div>
-                <div>
-                  &#125;);
-                </div>
-              </div>
+              <pre className="mt-3.5 overflow-x-auto rounded-xl border border-zinc-800 bg-black p-4 text-left font-mono text-[11px] leading-relaxed text-zinc-300">
+                <code>{WORKFLOW_JSON}</code>
+              </pre>
             )}
 
             <div className="mt-3.5 flex justify-between border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] text-zinc-400">
@@ -1237,7 +1177,7 @@ function CTA() {
 
           <div className="relative z-10 max-w-2xl mx-auto">
             <h2 className="text-balance text-3xl font-semibold tracking-tight text-white md:text-5xl">
-              Build resilient AI systems that run in production.
+              Build AI workflows that survive failures.
             </h2>
             <div className="mt-8 flex flex-wrap justify-center gap-3.5">
               <Button
@@ -1278,7 +1218,7 @@ function Footer() {
       title: "Engine",
       links: [
         { label: "BullMQ Queue Pools", href: "https://github.com/shankywho/COGNIFY#architecture" },
-        { label: "Circuit Breakers", href: "https://github.com/shankywho/COGNIFY#circuit-breakers" },
+        { label: "Circuit Breakers", href: "https://github.com/shankywho/COGNIFY#how-durability-works" },
         { label: "Redis Monotonic Events", href: "https://github.com/shankywho/COGNIFY" },
         { label: "Vault Encryption", href: "https://github.com/shankywho/COGNIFY" },
       ],
@@ -1292,7 +1232,7 @@ function Footer() {
       ],
     },
     {
-      title: "Compliance",
+      title: "Project",
       links: [
         { label: "SQL Multi-Tenancy", href: "https://github.com/shankywho/COGNIFY" },
         { label: "Self-Hosted Docker", href: "https://github.com/shankywho/COGNIFY#quickstart" },
@@ -1346,14 +1286,7 @@ function Footer() {
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-zinc-400 md:flex-row md:items-center">
-          <div>© 2026 Cognify Inc. Licensed under Apache 2.0.</div>
-          <div className="flex items-center gap-4 font-mono text-[11px]">
-            <span className="inline-flex items-center gap-1.5 text-zinc-300">
-              <span className="size-1.5 rounded-full bg-white animate-pulse" />
-              All Systems Operational
-            </span>
-            <span>35 / 35 CI Passing</span>
-          </div>
+          <div>© 2026 Cognify. Licensed under Apache 2.0.</div>
         </div>
       </div>
     </footer>
