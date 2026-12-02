@@ -7,6 +7,9 @@ envVarGroups:
     envVars:
       - key: JWT_SECRET
         generateValue: true
+      # 32-byte key for the integration secret vault; required in production.
+      - key: VAULT_MASTER_KEY
+        generateValue: true
 
 services:
   - type: web
