@@ -12,7 +12,7 @@ Every number here comes from a script in [`benchmarks/`](../benchmarks) and a ra
   - *end-to-end* = completed − created (API accepted the run → run finished)
   - *queue wait* = started − created
   - *throughput* = completed runs ÷ (last completion − first creation)
-- **Code:** the 1/2/3-worker matrix ran at commit `480a981` (plus a fix to the sink's file path). The concurrency probe ran at `680270b` plus the OpenTelemetry code, which was present but switched off (no `OTEL_EXPORTER_OTLP_ENDPOINT`).
+- **Code:** the 1/2/3-worker matrix ran at commit `480a981` (plus a fix to the sink's file path). The concurrency probe ran at `680270b` plus the OpenTelemetry code, which was present but switched off (no `OTEL_EXPORTER_OTLP_ENDPOINT`). Commit messages were later rewritten without code changes: `480a981`, as recorded in `results/`, is now `dde581f`, and `680270b` is now `81430e4`.
 
 Reproduce:
 
