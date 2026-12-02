@@ -5,7 +5,7 @@ import { Button } from "./button";
 import { api } from "@/utils/api";
 import { storeSession } from "@/lib/session";
 
-/** Creates a throwaway guest account with a demo workflow and opens the dashboard. */
+/** Creates a throwaway guest account with sample workflows and opens the dashboard. */
 export const TryDemoButton = ({ className, size = "lg" }: { className?: string; size?: "sm" | "lg" }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

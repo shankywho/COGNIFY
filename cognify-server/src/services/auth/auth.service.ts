@@ -5,7 +5,7 @@ import { RegisterInput, LoginInput } from "./auth.schema";
 import crypto from "crypto";
 import {env} from "../../config/env";
 import { creditLedgerService } from "../billing/creditLedger.service";
-import { DEMO_WORKFLOW } from "./demoWorkflow";
+import { DEMO_WORKFLOWS } from "./demoWorkflow";
 
 const JWT_SECRET = env.JWT_SECRET;
 
@@ -111,7 +111,7 @@ export const authService = {
     },
 
     /**
-     * Throwaway demo account: random credentials nobody knows, a demo workflow,
+     * Throwaway demo account: random credentials nobody knows, sample workflows,
      * a small credit cap, and a token that expires in 24h.
      */
     async createGuest(){
@@ -126,13 +126,14 @@ export const authService = {
 
         const workspace = await provisionAccount(user.id, GUEST_CREDITS);
 
-        const workflow = await prisma.workflow.create({
-            data: {
-                ...DEMO_WORKFLOW,
-                workspace_id: workspace.id,
-                user_id: user.id,
-            },
-        });
+        // The workflow list is newest first, so create in reverse display order.
+        let workflowId = "";
+        for (const demo of [...DEMO_WORKFLOWS].reverse()) {
+            const workflow = await prisma.workflow.create({
+                data: { ...demo, workspace_id: workspace.id, user_id: user.id },
+            });
+            workflowId = workflow.id;
+        }
 
         const token = jwt.sign({ userId: user.id, guest: true }, JWT_SECRET, {
             expiresIn: "24h",
@@ -141,7 +142,7 @@ export const authService = {
         return {
             user: { id: user.id, email: user.email, name: user.name, guest: true },
             workspaceId: workspace.id,
-            workflowId: workflow.id,
+            workflowId,
             token,
         };
     },

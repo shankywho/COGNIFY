@@ -30,7 +30,7 @@ describe("account provisioning grants starter credits", () => {
     (prisma.subscription as any).create = async () => ({});
     (prisma.workflow as any).create = async ({ data }: any) => {
       workflows.push(data);
-      return { id: "wf-1" };
+      return { id: `wf-${workflows.length}` };
     };
     (creditLedgerService as any).addCredit = async (workspaceId: string, amount: number, ref: string) => {
       credits.push({ workspaceId, amount, ref });
@@ -58,13 +58,14 @@ describe("account provisioning grants starter credits", () => {
     assert.ok(SIGNUP_CREDITS >= 100, "must cover at least one run reservation");
   });
 
-  test("createGuest makes a capped account with a demo workflow and a 24h token", async () => {
+  test("createGuest makes a capped account with three sample workflows and a 24h token", async () => {
     const result = await authService.createGuest();
     assert.ok(result.user.email.endsWith(`@${GUEST_EMAIL_DOMAIN}`));
     assert.deepEqual(credits, [{ workspaceId: "ws-1", amount: GUEST_CREDITS, ref: "signup-credits-ws-1" }]);
-    assert.equal(workflows.length, 1);
-    assert.equal(workflows[0].workspace_id, "ws-1");
-    assert.equal(result.workflowId, "wf-1");
+    assert.equal(workflows.length, 3);
+    assert.ok(workflows.every((w) => w.workspace_id === "ws-1"));
+    assert.match(workflows[2].name, /^1\. /, "first sample is created last, so it lists first");
+    assert.equal(result.workflowId, "wf-3");
 
     const payload = jwt.verify(result.token, env.JWT_SECRET) as any;
     assert.equal(payload.userId, "user-1");

@@ -1,47 +1,101 @@
 /**
- * Workflow given to every guest account. Uses only AI steps so it runs end to
- * end with the offline mock provider and no third-party credentials.
+ * Workflows given to every guest account. They need no third-party credentials
+ * and run end to end on the offline mock LLM. Each starts from a built-in
+ * sample payload, so pressing Run shows something without typing input.
  */
-export const DEMO_WORKFLOW = {
-  name: "Support Ticket Triage (demo)",
-  description: "Classifies an inbound ticket, then drafts a reply. Runs on the mock LLM in the guest demo.",
+const at = (col: number, row = 0) => ({ x: 80 + col * 260, y: 160 + row * 140 });
+
+const trigger = (id: string) => ({
+  id,
+  type: "triggerNode",
+  name: "Start",
+  position: at(0),
+  data: { label: "Manual Trigger", triggerType: "MANUAL" },
+  config: { triggerType: "MANUAL" },
+});
+
+function step(id: string, type: string, label: string, position: { x: number; y: number }, config: Record<string, any>) {
+  return { id, type, name: label, position, data: { label, ...config }, config };
+}
+
+const edge = (source: string, target: string, branch?: "true" | "false") => ({
+  id: `e-${source}-${target}`,
+  source,
+  target,
+  type: "smoothstep",
+  ...(branch ? { sourceHandle: branch } : {}),
+});
+
+const triage = {
+  name: "1. Support ticket triage (demo)",
+  description: "A condition node routes a sample ticket to a billing reply or a general reply. The other branch is skipped.",
   isActive: true,
   definition: {
     nodes: [
-      {
-        id: "demo-1",
-        type: "triggerNode",
-        name: "Inbound Ticket",
-        position: { x: 80, y: 120 },
-        data: { label: "Manual Trigger", triggerType: "MANUAL" },
-        config: { triggerType: "MANUAL" },
-      },
-      {
-        id: "demo-2",
-        type: "aiNode",
-        name: "Classify Ticket",
-        position: { x: 340, y: 120 },
-        data: { label: "Classify Ticket", agentType: "business" },
-        config: {
-          agentType: "business",
-          prompt: "Classify this support ticket by intent (billing, bug, feature_request) and urgency. Ticket:\n{{input}}",
-        },
-      },
-      {
-        id: "demo-3",
-        type: "aiNode",
-        name: "Draft Reply",
-        position: { x: 600, y: 120 },
-        data: { label: "Draft Reply", agentType: "general" },
-        config: {
-          agentType: "general",
-          prompt: "Draft a short, polite reply to the customer based on this classification:\n{{input}}",
-        },
-      },
+      trigger("t1"),
+      step("t2", "transformNode", "Sample ticket", at(1), {
+        mode: "template",
+        template: "I was charged twice this month. Please refund one payment.",
+      }),
+      step("t3", "conditionNode", "Is it billing?", at(2), { operator: "contains", value: "charged" }),
+      step("t4", "aiNode", "Billing reply", at(3, -1), {
+        agentType: "business",
+        prompt: "Draft a short reply from the billing team to this ticket:\n{{input}}",
+      }),
+      step("t5", "aiNode", "General reply", at(3, 1), {
+        agentType: "general",
+        prompt: "Draft a short, polite reply to this ticket:\n{{input}}",
+      }),
     ],
-    edges: [
-      { id: "e-demo-1", source: "demo-1", target: "demo-2", type: "smoothstep" },
-      { id: "e-demo-2", source: "demo-2", target: "demo-3", type: "smoothstep" },
-    ],
+    edges: [edge("t1", "t2"), edge("t2", "t3"), edge("t3", "t4", "true"), edge("t3", "t5", "false")],
   },
 };
+
+const approval = {
+  name: "2. Refund with human approval (demo)",
+  description: "The run pauses at the approval node until you approve or reject it from the run view.",
+  isActive: true,
+  definition: {
+    nodes: [
+      trigger("a1"),
+      step("a2", "transformNode", "Sample refund request", at(1), {
+        mode: "template",
+        template: "Order 1042: customer asks for a 49 USD refund because the item arrived broken.",
+      }),
+      step("a3", "aiNode", "Summarize request", at(2), {
+        agentType: "business",
+        prompt: "Summarize this refund request for an approver:\n{{input}}",
+      }),
+      step("a4", "approvalNode", "Manager approval", at(3), {}),
+      step("a5", "transformNode", "Record decision", at(4), { mode: "template", template: "Refund approved: {{input}}" }),
+    ],
+    edges: [edge("a1", "a2"), edge("a2", "a3"), edge("a3", "a4"), edge("a4", "a5")],
+  },
+};
+
+const failingWebhook = {
+  name: "3. Failing webhook: retries and replay (demo)",
+  description:
+    "The webhook URL is deliberately unreachable: the step is retried with backoff, then the run fails. Retry the run to see earlier steps reused from cache.",
+  isActive: true,
+  definition: {
+    nodes: [
+      trigger("w1"),
+      step("w2", "aiNode", "Write notification", at(1), {
+        agentType: "general",
+        prompt: "Write a one-line notification that order 1042 has shipped.",
+      }),
+      step("w3", "httpNode", "Send webhook", at(2), {
+        method: "POST",
+        url: "http://127.0.0.1:9/webhook",
+        body: '{"event":"order.shipped"}',
+        retry: { maxAttempts: 3, backoffMs: 1000, backoff: "exponential" },
+        timeoutMs: 5000,
+      }),
+    ],
+    edges: [edge("w1", "w2"), edge("w2", "w3")],
+  },
+};
+
+/** In display order: the first one is opened for a new guest. */
+export const DEMO_WORKFLOWS = [triage, approval, failingWebhook];
