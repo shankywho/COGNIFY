@@ -41,4 +41,4 @@ Manual steps. Nothing here has been run against a live account yet.
 
 ## Before sharing the link publicly
 
-Read "Limitations" in the README. In particular, the HTTP node has no SSRF protection, so any visitor with a guest account can make the server send requests to addresses it can reach.
+Read "Limitations" in the README. Leave `HTTP_NODE_ALLOWED_HOSTS` unset: every host listed there is reachable by any visitor with a guest account.

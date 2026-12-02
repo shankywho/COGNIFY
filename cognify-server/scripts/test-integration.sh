@@ -13,6 +13,8 @@ export DIRECT_URL="$DATABASE_URL"
 export REDIS_URL="${TEST_REDIS_URL:-redis://localhost:${RD_PORT}/15}"
 export LLM_PROVIDER=mock
 export NODE_ENV=test
+# HTTP node tests call servers on this machine, which the SSRF guard blocks by default.
+export HTTP_NODE_ALLOWED_HOSTS=127.0.0.1
 
 if [ -z "${TEST_DATABASE_URL:-}" ]; then
   docker compose -f "$ROOT/docker-compose.yml" up -d --wait postgres redis >/dev/null

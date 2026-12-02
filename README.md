@@ -146,7 +146,7 @@ Open http://localhost:16686 and pick `cognify-api` or `cognify-worker`.
 
 ## Limitations
 
-- HTTP steps have **no SSRF protection**. Do not expose a deployment where untrusted users can reach internal addresses.
+- HTTP steps refuse non-public addresses, including after redirects (`HTTP_NODE_ALLOWED_HOSTS` lists exceptions), but have no response size limit.
 - Login still accepts a plaintext value in `password_hash` for rows that are not bcrypt hashes.
 - IP rate limits trust the `X-Forwarded-For` header, so a client that reaches the API directly can evade them.
 - Guest accounts are never deleted.

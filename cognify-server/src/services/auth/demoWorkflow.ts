@@ -88,6 +88,7 @@ const failingWebhook = {
       }),
       step("w3", "httpNode", "Send webhook", at(2), {
         method: "POST",
+        // Loopback: the SSRF guard refuses it, so every attempt fails at once, even offline.
         url: "http://127.0.0.1:9/webhook",
         body: '{"event":"order.shipped"}',
         retry: { maxAttempts: 3, backoffMs: 1000, backoff: "exponential" },

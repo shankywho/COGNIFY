@@ -13,6 +13,8 @@ x-server-env: &server-env
   CLIENT_URL: http://localhost:5173
   NODE_ENV: development
   LLM_PROVIDER: ${LLM_PROVIDER:-}
+  # Private hosts the workflow HTTP node may call ("host" or "host:port", comma separated).
+  HTTP_NODE_ALLOWED_HOSTS: ${HTTP_NODE_ALLOWED_HOSTS:-}
   GROQ_API_KEY: ${GROQ_API_KEY:-}
   MESH_API_KEY: ${MESH_API_KEY:-}
   # Tracing: OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile tracing up

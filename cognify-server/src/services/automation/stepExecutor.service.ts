@@ -1,4 +1,4 @@
-import { httpClient as axios } from "../../config/httpAgent";
+import { externalHttpClient } from "../../config/externalHttpClient";
 import { z } from "zod";
 import { actionDispatcher } from "../integrations/actionDispatcher.service";
 import { autonomousAgent } from "../ai/agents/autonomous.agent";
@@ -215,7 +215,7 @@ export const stepExecutor = {
           : headers;
 
         logger.info(`HTTP Node making ${method} request to ${expandedUrl}`);
-        const response = await axios({
+        const response = await externalHttpClient({
           url: expandedUrl,
           method,
           headers: requestHeaders,
