@@ -3,7 +3,8 @@
  * and run end to end on the offline mock LLM. Each starts from a built-in
  * sample payload, so pressing Run shows something without typing input.
  */
-const at = (col: number, row = 0) => ({ x: 80 + col * 260, y: 160 + row * 140 });
+// Canvas nodes connect top to bottom, so depth runs down and branches sit side by side.
+const at = (depth: number, side = 0) => ({ x: 320 + side * 180, y: 40 + depth * 140 });
 
 const trigger = (id: string) => ({
   id,
