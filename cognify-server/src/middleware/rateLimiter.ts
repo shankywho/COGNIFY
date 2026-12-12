@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { redis } from "../config/redis";
 import { logger } from "../config/logger";
 import { positiveIntFromEnv } from "../config/env";
+import { withRedisTimeout } from "../utils/unavailable";
 
 export interface RateLimiterOptions {
   windowMs: number;
@@ -79,7 +80,7 @@ export const createRateLimiter = (options: RateLimiterOptions) => {
 
     try {
       // Execute the atomic Lua script in a single network roundtrip
-      const result = (await redis.eval(
+      const result = (await withRedisTimeout(redis.eval(
         SLIDING_WINDOW_LUA,
         1,
         key,
@@ -88,7 +89,7 @@ export const createRateLimiter = (options: RateLimiterOptions) => {
         now.toString(),
         clearBefore.toString(),
         nonce
-      )) as [number, number, number];
+      ))) as [number, number, number];
 
       const [allowed, currentCount, retryAfterSeconds] = result;
 

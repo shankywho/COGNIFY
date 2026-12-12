@@ -62,6 +62,35 @@ describe("dispatch under failure", () => {
     assert.equal(await balance(fx.workspace.id), 1000);
   });
 
+  // Redis being down does not fail these calls, it leaves them pending.
+  async function hanging(method: "add" | "getWaitingCount", fn: () => Promise<void>) {
+    const queue: any = workflowExecQueue;
+    const original = queue[method];
+    queue[method] = () => new Promise(() => {});
+    try {
+      await fn();
+    } finally {
+      queue[method] = original;
+    }
+  }
+
+  test("an enqueue that never answers is a 503 and a refund", async () => {
+    const fx = await createFixture(flow);
+    await hanging("add", async () => {
+      await assert.rejects(dispatch(fx), ServiceUnavailableError);
+    });
+    assert.equal((await runsOf(fx.workspace.id))[0].status, "FAILED");
+    assert.equal(await balance(fx.workspace.id), 1000);
+  });
+
+  test("a queue depth check that never answers creates no run", async () => {
+    const fx = await createFixture(flow);
+    await hanging("getWaitingCount", async () => {
+      await assert.rejects(dispatch(fx), ServiceUnavailableError);
+    });
+    assert.equal((await runsOf(fx.workspace.id)).length, 0);
+  });
+
   test("the job id is the run id", async () => {
     const fx = await createFixture(flow);
     const { runId } = await dispatch(fx);

@@ -2,11 +2,12 @@ import { prisma } from "../../config/db";
 import { logger } from "../../config/logger";
 import { workflowExecQueue, WorkflowJobData } from "../../queues/workflowQueue";
 import { creditLedgerService, InsufficientCreditsError } from "../billing/creditLedger.service";
-import { ServiceUnavailableError } from "../../utils/unavailable";
+import { ServiceUnavailableError, withRedisTimeout } from "../../utils/unavailable";
 
 /** The job id is the run id, so enqueueing the same run twice creates one job. */
 export function enqueueRun(data: WorkflowJobData) {
-  return workflowExecQueue.add("run-workflow", data, { jobId: data.runId });
+  // A job added late, after the run was abandoned, is skipped by the executor.
+  return withRedisTimeout(workflowExecQueue.add("run-workflow", data, { jobId: data.runId }));
 }
 
 /**

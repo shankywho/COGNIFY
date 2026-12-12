@@ -1,3 +1,4 @@
+import { withRedisTimeout } from "../utils/unavailable";
 import { Request, Response, NextFunction } from "express";
 import { prisma } from "../config/db";
 import { redis } from "../config/redis";
@@ -35,7 +36,7 @@ export const hasWorkspaceAccess = async (
 
   // 1. Fast-Path: Check Redis Cache (sub-millisecond lookup)
   try {
-    const cached = await redis.get(cacheKey);
+    const cached = await withRedisTimeout(redis.get(cacheKey));
     if (cached !== null) {
       return cached === "1";
     }
@@ -65,7 +66,7 @@ export const hasWorkspaceAccess = async (
   if (!workspace) {
     // Cache negative lookup for shorter duration (10s) to prevent cache stampedes on non-existent IDs
     try {
-      await redis.setex(cacheKey, 10, "0");
+      await withRedisTimeout(redis.setex(cacheKey, 10, "0"));
     } catch {}
     return false;
   }
@@ -77,7 +78,7 @@ export const hasWorkspaceAccess = async (
 
   // 3. Cache positive / negative result in Redis
   try {
-    await redis.setex(cacheKey, CACHE_TTL_SECONDS, accessGranted ? "1" : "0");
+    await withRedisTimeout(redis.setex(cacheKey, CACHE_TTL_SECONDS, accessGranted ? "1" : "0"));
   } catch (err: any) {
     logger.warn(`Redis write error in workspaceAccess: ${err.message}`);
   }

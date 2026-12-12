@@ -153,7 +153,7 @@ Open http://localhost:16686 and pick `cognify-api` or `cognify-worker`.
 - IP rate limits trust the `X-Forwarded-For` header, so a client that reaches the API directly can evade them.
 - Guest accounts are never deleted.
 - The sweeper re-enqueues `PENDING` runs only. A run that was `RUNNING` when Redis lost its data stays stuck.
-- While Redis is unreachable, `POST /run` waits instead of returning 503.
+- While Redis is unreachable, `POST /run` returns 503 after about 5 s. Document upload, chat jobs and approvals still wait for Redis to return.
 - Chat and agent routes estimate token counts.
 - Billing integrations are not verified against live gateways.
 

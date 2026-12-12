@@ -8,6 +8,19 @@ export class ServiceUnavailableError extends Error {
   }
 }
 
+/**
+ * Bounds a Redis call made while a request waits. The shared client retries
+ * forever (BullMQ needs that), so without this a request hangs while Redis is
+ * down. The command itself stays queued and may still run when Redis returns.
+ */
+export function withRedisTimeout<T>(call: Promise<T>, ms = 1000): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ServiceUnavailableError("Redis did not respond")), ms);
+  });
+  return Promise.race([call, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** True when the request never got a database connection, so nothing was written. */
 export function isDatabaseBusy(err: any): boolean {
   if (err?.code === "P2024" || err?.code === "P2037") return true; // pool timeout, too many connections

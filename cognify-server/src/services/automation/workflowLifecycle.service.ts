@@ -1,6 +1,7 @@
 import { prisma } from "../../config/db";
 import { workflowExecQueue } from "../../queues/workflowQueue";
 import { reserveAndEnqueue } from "./runQueueing";
+import { withRedisTimeout } from "../../utils/unavailable";
 import { buildGraph, descendants } from "./runExecutor.service";
 import { logger } from "../../config/logger";
 import { positiveIntFromEnv } from "../../config/env";
@@ -117,7 +118,7 @@ export const workflowLifecycleService = {
 
     // 2. Backpressure check: shed load if queue exceeds capacity
     const MAX_QUEUE_DEPTH = positiveIntFromEnv("MAX_QUEUE_DEPTH", 1000);
-    const waitingCount = await workflowExecQueue.getWaitingCount();
+    const waitingCount = await withRedisTimeout(workflowExecQueue.getWaitingCount());
     if (waitingCount >= MAX_QUEUE_DEPTH) {
       logger.warn(
         `Load shedding triggered on workflow execution queue: ${waitingCount} waiting >= ${MAX_QUEUE_DEPTH}`
