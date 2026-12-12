@@ -1,0 +1,40 @@
+stats,11:37:03,cognifybench-worker-1,49.44%,62.85MiB / 512MiB
+stats,11:37:03,cognifybench-server-1,20.24%,98.88MiB / 7.748GiB
+stats,11:37:03,cognifybench-postgres-1,8.09%,43.44MiB / 7.748GiB
+stats,11:37:03,cognifybench-redis-1,2.77%,12.07MiB / 7.748GiB
+stats,11:37:03,cognifybench-sink-1,1.34%,9.75MiB / 7.748GiB
+pg,11:37:03,1,6
+redis,11:37:03,1287
+stats,11:37:07,cognifybench-worker-1,45.86%,72.97MiB / 512MiB
+stats,11:37:07,cognifybench-server-1,30.25%,64.61MiB / 7.748GiB
+stats,11:37:07,cognifybench-postgres-1,6.61%,44.71MiB / 7.748GiB
+stats,11:37:07,cognifybench-redis-1,2.37%,11.64MiB / 7.748GiB
+stats,11:37:07,cognifybench-sink-1,0.60%,9.531MiB / 7.748GiB
+pg,11:37:07,2,6
+redis,11:37:07,1266
+stats,11:37:11,cognifybench-worker-1,50.37%,73.79MiB / 512MiB
+stats,11:37:11,cognifybench-server-1,20.61%,73.41MiB / 7.748GiB
+stats,11:37:11,cognifybench-postgres-1,9.49%,45.38MiB / 7.748GiB
+stats,11:37:11,cognifybench-redis-1,4.28%,11.98MiB / 7.748GiB
+stats,11:37:11,cognifybench-sink-1,0.52%,9.312MiB / 7.748GiB
+pg,11:37:11,1,6
+redis,11:37:11,1435
+stats,11:37:16,cognifybench-worker-1,48.29%,77.41MiB / 512MiB
+stats,11:37:16,cognifybench-server-1,19.32%,81.2MiB / 7.748GiB
+stats,11:37:16,cognifybench-postgres-1,8.26%,46.84MiB / 7.748GiB
+stats,11:37:16,cognifybench-redis-1,4.01%,12.07MiB / 7.748GiB
+stats,11:37:16,cognifybench-sink-1,0.30%,8.75MiB / 7.748GiB
+pg,11:37:16,1,6
+redis,11:37:16,1382
+stats,11:37:20,cognifybench-worker-1,48.67%,76.41MiB / 512MiB
+stats,11:37:20,cognifybench-server-1,21.31%,91.26MiB / 7.748GiB
+stats,11:37:20,cognifybench-postgres-1,8.67%,46.83MiB / 7.748GiB
+stats,11:37:20,cognifybench-redis-1,4.21%,12.11MiB / 7.748GiB
+stats,11:37:20,cognifybench-sink-1,0.64%,8.816MiB / 7.748GiB
+pg,11:37:20,1,6
+redis,11:37:20,1703
+stats,11:37:24,cognifybench-worker-1,18.11%,76.27MiB / 512MiB
+stats,11:37:24,cognifybench-server-1,0.89%,95.86MiB / 7.748GiB
+stats,11:37:24,cognifybench-postgres-1,7.54%,49.63MiB / 7.748GiB
+stats,11:37:24,cognifybench-redis-1,2.56%,11.72MiB / 7.748GiB
+stats,11:37:24,cognifybench-sink-1,0.34%,9.363MiB / 7.748GiB

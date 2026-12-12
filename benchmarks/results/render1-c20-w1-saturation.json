@@ -1,0 +1,32 @@
+{
+  "label": "render1-c20-w1-saturation",
+  "since": "2026-12-12T11:37:03.000Z",
+  "runs": 401,
+  "completed": 401,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 22.74,
+  "throughputRunsPerSec": 17.63,
+  "endToEndMs": {
+    "p50": 3352,
+    "p95": 3755,
+    "p99": 3900,
+    "max": 3974
+  },
+  "queueWaitMs": {
+    "p50": 2457,
+    "p95": 2816,
+    "p99": 2968,
+    "max": 3017
+  },
+  "executionMs": {
+    "p50": 993,
+    "p95": 1399,
+    "p99": 1508,
+    "max": 1603
+  },
+  "stepsByStatus": {
+    "COMPLETED": 2005
+  },
+  "stepsReRun": 0
+}

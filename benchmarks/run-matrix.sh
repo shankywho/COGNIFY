@@ -32,6 +32,8 @@ PREFIX="${PREFIX:-}"
 
 DC=(docker compose -f docker-compose.yml -f benchmarks/docker-compose.bench.yml)
 SERVICES=(postgres redis migrate server worker sink)
+# COMPOSE_OVERRIDE: one extra compose file, e.g. resource limits.
+[ -z "${COMPOSE_OVERRIDE:-}" ] || DC+=(-f "$COMPOSE_OVERRIDE")
 # SCALE=1: API_REPLICAS API containers behind a load balancer, plus PgBouncer.
 if [ "${SCALE:-}" = 1 ]; then
   export API_REPLICAS="${API_REPLICAS:-2}"

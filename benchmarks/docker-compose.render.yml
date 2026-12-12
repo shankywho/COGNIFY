@@ -1,0 +1,6 @@
+# Caps the worker at roughly a Render "starter" instance (0.5 CPU, 512 MB):
+#   COMPOSE_OVERRIDE=benchmarks/docker-compose.render.yml bash benchmarks/run-matrix.sh
+services:
+  worker:
+    cpus: 0.5
+    mem_limit: 512m

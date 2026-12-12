@@ -56,6 +56,21 @@ One worker, 60 runs/s offered for 20 s, same workflow and mock LLM, one run per 
 
 The default is now 20: 2.8 times the throughput of 5, before execution time starts to double. With a real model that takes seconds, a slot waits longer and costs no more CPU. The matrix above was run with 5.
 
+### On a small instance
+
+The same test with the worker capped at 0.5 CPU and 512 MB, about the size of a Render `starter` instance, 20 runs/s offered, two rounds (`PREFIX=render1-…` and `render2-…`):
+
+```bash
+COMPOSE_OVERRIDE=benchmarks/docker-compose.render.yml bash benchmarks/run-matrix.sh
+```
+
+| `WORKFLOW_WORKER_CONCURRENCY` | Throughput (runs/s) | Execution p50 / p95 (ms) | Peak worker memory (MiB) |
+|---|---|---|---|
+| 5 | 10.5, 10.02 | 441 / 559, 450 / 596 | 72, 75 |
+| 20 | 17.63, 17.29 | 993 / 1399, 988 / 1321 | 77, 77 |
+
+At 20 the CPU cap is reached: throughput is about 1.7 times higher and each run takes about twice as long to execute. No worker was killed for memory. This is a local approximation, not a measurement on Render.
+
 ## Probe: 50 concurrent runs per worker
 
 To find what breaks once slots are not the limit, [`run-matrix.sh`](../benchmarks/run-matrix.sh) was run with `WORKFLOW_WORKER_CONCURRENCY=50` and 150 runs/s offered for 20 s (`PREFIX=probe-c50-`).
