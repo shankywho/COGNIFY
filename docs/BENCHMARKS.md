@@ -43,6 +43,19 @@ Not the hardware. During the 3-worker saturation test (median of 2 s samples): e
 
 The limit is the worker's slot count. Each worker runs 5 workflows at a time (`WORKFLOW_WORKER_CONCURRENCY`), and each run spends ~440 ms mostly waiting on the LLM, so one worker tops out near 5 ÷ 0.44 s ≈ 11 runs/s. With real LLM calls of several seconds, the same 5 slots give far lower throughput, so slot count, not CPU, is the first thing to tune.
 
+## Worker slots
+
+One worker, 60 runs/s offered for 20 s, same workflow and mock LLM, one run per value (`PREFIX=slots-c<N>-` in [`results/`](../benchmarks/results/)). Measured after the matrix above, on the same laptop with unrelated idle containers running.
+
+| `WORKFLOW_WORKER_CONCURRENCY` | Throughput (runs/s) | Execution p50 / p95 (ms) | Runs completed |
+|---|---|---|---|
+| 5 | 10.07 | 479 / 514 | 1201/1201 |
+| 10 | 19.84 | 469 / 576 | 1201/1201 |
+| 20 | 28.43 | 540 / 966 | 1129/1129 |
+| 40 | 35.33 | 910 / 1465 | 1187/1187 |
+
+The default is now 20: 2.8 times the throughput of 5, before execution time starts to double. With a real model that takes seconds, a slot waits longer and costs no more CPU. The matrix above was run with 5.
+
 ## Probe: 50 concurrent runs per worker
 
 To find what breaks once slots are not the limit, [`run-matrix.sh`](../benchmarks/run-matrix.sh) was run with `WORKFLOW_WORKER_CONCURRENCY=50` and 150 runs/s offered for 20 s (`PREFIX=probe-c50-`).

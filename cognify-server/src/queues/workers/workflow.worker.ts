@@ -1,3 +1,4 @@
+import { positiveIntFromEnv } from "../../config/env";
 import { Worker, Job } from "bullmq";
 import { redis } from "../../config/redis";
 import { logger } from "../../config/logger";
@@ -34,7 +35,8 @@ const worker = new Worker<WorkflowJobData>(
   },
   {
     connection: redis,
-    concurrency: Number(process.env.WORKFLOW_WORKER_CONCURRENCY || 5),
+    // Runs spend most of their time waiting on the LLM; see "Worker slots" in docs/BENCHMARKS.md.
+    concurrency: positiveIntFromEnv("WORKFLOW_WORKER_CONCURRENCY", 20),
     // How fast a crashed worker's job is detected and handed to another worker.
     lockDuration: Number(process.env.WORKFLOW_LOCK_MS || 30000),
     stalledInterval: Number(process.env.WORKFLOW_STALLED_INTERVAL_MS || 30000),

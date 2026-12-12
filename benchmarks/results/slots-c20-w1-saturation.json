@@ -1,0 +1,32 @@
+{
+  "label": "slots-c20-w1-saturation",
+  "since": "2026-12-12T10:18:39.000Z",
+  "runs": 1129,
+  "completed": 1129,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 39.71,
+  "throughputRunsPerSec": 28.43,
+  "endToEndMs": {
+    "p50": 14840,
+    "p95": 19290,
+    "p99": 19720,
+    "max": 19844
+  },
+  "queueWaitMs": {
+    "p50": 14265,
+    "p95": 18832,
+    "p99": 19213,
+    "max": 19362
+  },
+  "executionMs": {
+    "p50": 540,
+    "p95": 966,
+    "p99": 1769,
+    "max": 2939
+  },
+  "stepsByStatus": {
+    "COMPLETED": 5645
+  },
+  "stepsReRun": 0
+}

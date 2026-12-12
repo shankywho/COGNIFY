@@ -1,0 +1,32 @@
+{
+  "label": "slots-c40-w1-saturation",
+  "since": "2026-12-12T10:19:39.000Z",
+  "runs": 1187,
+  "completed": 1187,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 33.6,
+  "throughputRunsPerSec": 35.33,
+  "endToEndMs": {
+    "p50": 8075,
+    "p95": 13262,
+    "p99": 13655,
+    "max": 13761
+  },
+  "queueWaitMs": {
+    "p50": 7128,
+    "p95": 12312,
+    "p99": 12781,
+    "max": 13199
+  },
+  "executionMs": {
+    "p50": 910,
+    "p95": 1465,
+    "p99": 2100,
+    "max": 2212
+  },
+  "stepsByStatus": {
+    "COMPLETED": 5935
+  },
+  "stepsReRun": 0
+}
