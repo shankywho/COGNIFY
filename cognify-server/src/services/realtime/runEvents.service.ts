@@ -98,11 +98,14 @@ export function initRunEventsSubscriber(io: Server) {
 
     try {
       const event: RunTelemetryEvent = JSON.parse(message);
-      // Fan out to specific run room
-      io.to(`run:${event.runId}`).emit(event.type, event);
-      // Fan out to workspace room
-      io.to(`workspace:${event.workspaceId}`).emit(event.type, event);
-      io.to(event.workspaceId).emit(event.type, event);
+      // Every API replica receives this message, so each emits only to its own
+      // sockets (`local`); through the Redis adapter a client would get one copy
+      // per replica. Chaining the rooms delivers once to a socket in several.
+      io.local
+        .to(`run:${event.runId}`)
+        .to(`workspace:${event.workspaceId}`)
+        .to(event.workspaceId)
+        .emit(event.type, event);
     } catch (parseErr: any) {
       logger.error(
         `Error parsing/broadcasting run event from Redis: ${parseErr.message}`
