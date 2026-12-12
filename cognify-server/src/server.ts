@@ -21,6 +21,7 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import { redis } from "./config/redis";
 import { prisma } from "./config/db";
 import { closeAllWorkers, initAllWorkers, getActiveWorkersCount } from "./queues/workerRegistry";
+import { startRunSweeper } from "./services/automation/runSweeper";
 
 import app from "./app";
 import { logger } from "./config/logger";
@@ -71,6 +72,7 @@ async function bootstrap() {
   // Worker role: BullMQ queue consumers and lightweight HTTP health probe
   if (SERVICE_ROLE === "worker" || SERVICE_ROLE === "all") {
     await initAllWorkers();
+    startRunSweeper();
 
     // In dedicated worker mode, run a lightweight health server on PORT for container health probes
     if (SERVICE_ROLE === "worker") {
