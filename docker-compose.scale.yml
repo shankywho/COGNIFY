@@ -1,0 +1,54 @@
+# Opt-in scaled topology: several API replicas behind nginx, and PgBouncer in
+# front of Postgres.
+#   docker compose -f docker-compose.yml -f docker-compose.scale.yml up --build --scale worker=3
+#
+# Each process keeps at most connection_limit connections to PgBouncer, and
+# PgBouncer keeps at most PGBOUNCER_POOL_SIZE connections to Postgres, however
+# many processes there are. Migrations connect to Postgres directly (DIRECT_URL).
+
+x-pooled-url: &pooled-api postgresql://postgres:password@pgbouncer:5432/cognify?pgbouncer=true&connection_limit=${API_DB_CONNECTIONS:-25}
+
+services:
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p3
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_USER: postgres
+      DB_PASSWORD: password
+      AUTH_TYPE: scram-sha-256
+      # Transaction pooling; Prisma needs ?pgbouncer=true in this mode.
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: ${PGBOUNCER_POOL_SIZE:-40}
+      MAX_CLIENT_CONN: "1000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  server:
+    # Replicas cannot share a host port; the load balancer publishes it instead.
+    ports: !reset []
+    deploy:
+      replicas: ${API_REPLICAS:-2}
+    environment:
+      DATABASE_URL: *pooled-api
+    depends_on:
+      pgbouncer:
+        condition: service_started
+
+  worker:
+    environment:
+      DATABASE_URL: postgresql://postgres:password@pgbouncer:5432/cognify?pgbouncer=true&connection_limit=${WORKER_DB_CONNECTIONS:-10}
+    depends_on:
+      pgbouncer:
+        condition: service_started
+
+  lb:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./docker/nginx-api.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      - server

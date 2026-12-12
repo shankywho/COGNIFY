@@ -1,0 +1,32 @@
+{
+  "label": "q2-api3c10-w3-saturation",
+  "since": "2026-12-12T11:04:22.000Z",
+  "runs": 1944,
+  "completed": 1944,
+  "failed": 0,
+  "unfinished": 0,
+  "windowSeconds": 38.38,
+  "throughputRunsPerSec": 50.65,
+  "endToEndMs": {
+    "p50": 15297,
+    "p95": 17064,
+    "p99": 17479,
+    "max": 18326
+  },
+  "queueWaitMs": {
+    "p50": 13151,
+    "p95": 15477,
+    "p99": 15921,
+    "max": 16607
+  },
+  "executionMs": {
+    "p50": 2050,
+    "p95": 3608,
+    "p99": 3765,
+    "max": 3915
+  },
+  "stepsByStatus": {
+    "COMPLETED": 9720
+  },
+  "stepsReRun": 0
+}

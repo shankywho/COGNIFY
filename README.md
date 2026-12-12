@@ -123,6 +123,8 @@ From the [probe at 50 runs per worker](docs/BENCHMARKS.md#what-breaks-at-10-and-
 3. About 18 database writes per 5-step run: batch step updates and partition `run_steps`.
 4. Workers become CPU-bound at high concurrency: add workers rather than slots.
 
+`docker-compose.scale.yml` does steps 1 and 2. On one laptop it [did not raise throughput](docs/BENCHMARKS.md#api-replicas-and-pgbouncer).
+
 ## Tests
 
 ```bash
@@ -150,14 +152,14 @@ Open http://localhost:16686 and pick `cognify-api` or `cognify-worker`.
 - Login still accepts a plaintext value in `password_hash` for rows that are not bcrypt hashes.
 - IP rate limits trust the `X-Forwarded-For` header, so a client that reaches the API directly can evade them.
 - Guest accounts are never deleted.
-- Under database pool pressure `POST /run` returns 500; it should return 503.
-- No sweeper re-enqueues runs if Redis loses its job data.
+- The sweeper re-enqueues `PENDING` runs only. A run that was `RUNNING` when Redis lost its data stays stuck.
+- While Redis is unreachable, `POST /run` waits instead of returning 503.
 - Chat and agent routes estimate token counts.
 - Billing integrations are not verified against live gateways.
 
 ## Next
 
-Fix the security items above, clean up guest data, add PgBouncer, publish real-model eval results.
+Fix the security items above, clean up guest data, publish real-model eval results.
 
 ## Documentation
 

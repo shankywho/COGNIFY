@@ -1,0 +1,149 @@
+stats,10:58:42,cognifybench-worker-2,46.91%,102.2MiB / 7.748GiB
+stats,10:58:42,cognifybench-worker-3,43.91%,100.1MiB / 7.748GiB
+stats,10:58:42,cognifybench-lb-1,5.01%,12.15MiB / 7.748GiB
+stats,10:58:42,cognifybench-worker-1,32.05%,60.13MiB / 7.748GiB
+stats,10:58:42,cognifybench-server-2,102.79%,86.73MiB / 7.748GiB
+stats,10:58:42,cognifybench-server-1,114.99%,75.41MiB / 7.748GiB
+stats,10:58:42,cognifybench-pgbouncer-1,45.84%,3.891MiB / 7.748GiB
+stats,10:58:42,cognifybench-postgres-1,125.52%,146.3MiB / 7.748GiB
+stats,10:58:42,cognifybench-redis-1,19.19%,11.19MiB / 7.748GiB
+stats,10:58:42,cognifybench-sink-1,2.69%,9.199MiB / 7.748GiB
+pg,10:58:42,34,41
+redis,10:58:42,5873
+stats,10:58:46,cognifybench-worker-2,50.41%,106.8MiB / 7.748GiB
+stats,10:58:46,cognifybench-worker-3,57.03%,104.8MiB / 7.748GiB
+stats,10:58:46,cognifybench-lb-1,5.81%,13MiB / 7.748GiB
+stats,10:58:46,cognifybench-worker-1,48.05%,88.83MiB / 7.748GiB
+stats,10:58:46,cognifybench-server-2,125.13%,111.6MiB / 7.748GiB
+stats,10:58:46,cognifybench-server-1,110.96%,107.5MiB / 7.748GiB
+stats,10:58:46,cognifybench-pgbouncer-1,46.43%,3.465MiB / 7.748GiB
+stats,10:58:46,cognifybench-postgres-1,145.05%,171.5MiB / 7.748GiB
+stats,10:58:46,cognifybench-redis-1,14.55%,12.13MiB / 7.748GiB
+stats,10:58:46,cognifybench-sink-1,0.12%,8.605MiB / 7.748GiB
+pg,10:58:46,38,41
+redis,10:58:46,5205
+stats,10:58:50,cognifybench-worker-2,59.85%,105MiB / 7.748GiB
+stats,10:58:50,cognifybench-worker-3,60.03%,106MiB / 7.748GiB
+stats,10:58:50,cognifybench-lb-1,5.81%,13.14MiB / 7.748GiB
+stats,10:58:50,cognifybench-worker-1,64.10%,99.83MiB / 7.748GiB
+stats,10:58:50,cognifybench-server-2,107.90%,117.7MiB / 7.748GiB
+stats,10:58:50,cognifybench-server-1,95.00%,112.8MiB / 7.748GiB
+stats,10:58:50,cognifybench-pgbouncer-1,49.16%,3.477MiB / 7.748GiB
+stats,10:58:50,cognifybench-postgres-1,162.51%,174.3MiB / 7.748GiB
+stats,10:58:50,cognifybench-redis-1,13.82%,12.23MiB / 7.748GiB
+stats,10:58:50,cognifybench-sink-1,3.68%,9.246MiB / 7.748GiB
+pg,10:58:50,36,41
+redis,10:58:50,5287
+stats,10:58:55,cognifybench-worker-2,74.03%,105.1MiB / 7.748GiB
+stats,10:58:55,cognifybench-worker-3,80.69%,106.6MiB / 7.748GiB
+stats,10:58:55,cognifybench-lb-1,5.51%,13.93MiB / 7.748GiB
+stats,10:58:55,cognifybench-worker-1,70.89%,104.1MiB / 7.748GiB
+stats,10:58:55,cognifybench-server-2,93.37%,119.4MiB / 7.748GiB
+stats,10:58:55,cognifybench-server-1,91.58%,118.6MiB / 7.748GiB
+stats,10:58:55,cognifybench-pgbouncer-1,48.66%,3.438MiB / 7.748GiB
+stats,10:58:55,cognifybench-postgres-1,165.01%,175.3MiB / 7.748GiB
+stats,10:58:55,cognifybench-redis-1,15.33%,12.71MiB / 7.748GiB
+stats,10:58:55,cognifybench-sink-1,2.65%,8.594MiB / 7.748GiB
+pg,10:58:55,37,41
+redis,10:58:55,4614
+stats,10:58:59,cognifybench-worker-2,47.58%,105.8MiB / 7.748GiB
+stats,10:58:59,cognifybench-worker-3,43.18%,106.3MiB / 7.748GiB
+stats,10:58:59,cognifybench-lb-1,5.97%,15.52MiB / 7.748GiB
+stats,10:58:59,cognifybench-worker-1,45.80%,103.7MiB / 7.748GiB
+stats,10:58:59,cognifybench-server-2,104.14%,122.3MiB / 7.748GiB
+stats,10:58:59,cognifybench-server-1,90.19%,118.2MiB / 7.748GiB
+stats,10:58:59,cognifybench-pgbouncer-1,32.28%,3.68MiB / 7.748GiB
+stats,10:58:59,cognifybench-postgres-1,135.67%,177MiB / 7.748GiB
+stats,10:58:59,cognifybench-redis-1,11.46%,14.26MiB / 7.748GiB
+stats,10:58:59,cognifybench-sink-1,4.25%,8.809MiB / 7.748GiB
+pg,10:58:59,35,41
+redis,10:58:59,3103
+stats,10:59:04,cognifybench-worker-2,59.86%,106.4MiB / 7.748GiB
+stats,10:59:04,cognifybench-worker-3,136.90%,106.5MiB / 7.748GiB
+stats,10:59:04,cognifybench-lb-1,3.07%,12.04MiB / 7.748GiB
+stats,10:59:04,cognifybench-worker-1,133.16%,104.3MiB / 7.748GiB
+stats,10:59:04,cognifybench-server-2,56.79%,120.4MiB / 7.748GiB
+stats,10:59:04,cognifybench-server-1,50.71%,116.9MiB / 7.748GiB
+stats,10:59:04,cognifybench-pgbouncer-1,35.90%,3.914MiB / 7.748GiB
+stats,10:59:04,cognifybench-postgres-1,138.73%,179.6MiB / 7.748GiB
+stats,10:59:04,cognifybench-redis-1,25.35%,14.27MiB / 7.748GiB
+stats,10:59:04,cognifybench-sink-1,2.22%,9.109MiB / 7.748GiB
+pg,10:59:04,9,41
+redis,10:59:04,1947
+stats,10:59:09,cognifybench-worker-2,165.49%,108.1MiB / 7.748GiB
+stats,10:59:09,cognifybench-worker-3,176.28%,107.6MiB / 7.748GiB
+stats,10:59:09,cognifybench-lb-1,0.00%,9.586MiB / 7.748GiB
+stats,10:59:09,cognifybench-worker-1,176.38%,106.1MiB / 7.748GiB
+stats,10:59:09,cognifybench-server-2,11.18%,119.8MiB / 7.748GiB
+stats,10:59:09,cognifybench-server-1,10.63%,114.8MiB / 7.748GiB
+stats,10:59:09,cognifybench-pgbouncer-1,43.06%,3.855MiB / 7.748GiB
+stats,10:59:09,cognifybench-postgres-1,140.08%,183.1MiB / 7.748GiB
+stats,10:59:09,cognifybench-redis-1,11.99%,14.66MiB / 7.748GiB
+stats,10:59:09,cognifybench-sink-1,4.94%,9.641MiB / 7.748GiB
+pg,10:59:09,15,42
+redis,10:59:09,2417
+stats,10:59:14,cognifybench-worker-2,185.55%,108.2MiB / 7.748GiB
+stats,10:59:14,cognifybench-worker-3,167.31%,108.4MiB / 7.748GiB
+stats,10:59:14,cognifybench-lb-1,0.00%,9.586MiB / 7.748GiB
+stats,10:59:14,cognifybench-worker-1,171.45%,106.5MiB / 7.748GiB
+stats,10:59:14,cognifybench-server-2,9.74%,118.9MiB / 7.748GiB
+stats,10:59:14,cognifybench-server-1,8.87%,115MiB / 7.748GiB
+stats,10:59:14,cognifybench-pgbouncer-1,46.36%,3.703MiB / 7.748GiB
+stats,10:59:14,cognifybench-postgres-1,140.13%,184.9MiB / 7.748GiB
+stats,10:59:14,cognifybench-redis-1,15.25%,15.06MiB / 7.748GiB
+stats,10:59:14,cognifybench-sink-1,4.78%,9.703MiB / 7.748GiB
+pg,10:59:14,5,42
+redis,10:59:14,3811
+stats,10:59:19,cognifybench-worker-2,163.69%,108.7MiB / 7.748GiB
+stats,10:59:19,cognifybench-worker-3,187.45%,107.9MiB / 7.748GiB
+stats,10:59:19,cognifybench-lb-1,0.00%,9.586MiB / 7.748GiB
+stats,10:59:19,cognifybench-worker-1,146.97%,106.8MiB / 7.748GiB
+stats,10:59:19,cognifybench-server-2,10.17%,119.7MiB / 7.748GiB
+stats,10:59:19,cognifybench-server-1,10.91%,115.1MiB / 7.748GiB
+stats,10:59:19,cognifybench-pgbouncer-1,50.04%,3.523MiB / 7.748GiB
+stats,10:59:19,cognifybench-postgres-1,152.36%,187.5MiB / 7.748GiB
+stats,10:59:19,cognifybench-redis-1,11.29%,15.07MiB / 7.748GiB
+stats,10:59:19,cognifybench-sink-1,4.53%,9.812MiB / 7.748GiB
+pg,10:59:19,11,42
+redis,10:59:19,4206
+stats,10:59:24,cognifybench-worker-2,172.05%,108.2MiB / 7.748GiB
+stats,10:59:24,cognifybench-worker-3,158.80%,109MiB / 7.748GiB
+stats,10:59:24,cognifybench-lb-1,0.07%,9.586MiB / 7.748GiB
+stats,10:59:24,cognifybench-worker-1,170.89%,107.8MiB / 7.748GiB
+stats,10:59:24,cognifybench-server-2,9.25%,119.6MiB / 7.748GiB
+stats,10:59:24,cognifybench-server-1,10.57%,114MiB / 7.748GiB
+stats,10:59:24,cognifybench-pgbouncer-1,48.41%,3.102MiB / 7.748GiB
+stats,10:59:24,cognifybench-postgres-1,150.61%,189.9MiB / 7.748GiB
+stats,10:59:24,cognifybench-redis-1,11.58%,15.51MiB / 7.748GiB
+stats,10:59:24,cognifybench-sink-1,4.82%,10.43MiB / 7.748GiB
+pg,10:59:24,3,42
+redis,10:59:24,3254
+stats,10:59:29,cognifybench-worker-2,146.50%,111.7MiB / 7.748GiB
+stats,10:59:29,cognifybench-worker-3,173.44%,109MiB / 7.748GiB
+stats,10:59:29,cognifybench-lb-1,0.00%,9.586MiB / 7.748GiB
+stats,10:59:29,cognifybench-worker-1,179.43%,107.1MiB / 7.748GiB
+stats,10:59:29,cognifybench-server-2,10.52%,119MiB / 7.748GiB
+stats,10:59:29,cognifybench-server-1,10.11%,115.9MiB / 7.748GiB
+stats,10:59:29,cognifybench-pgbouncer-1,48.60%,3.992MiB / 7.748GiB
+stats,10:59:29,cognifybench-postgres-1,158.51%,191.8MiB / 7.748GiB
+stats,10:59:29,cognifybench-redis-1,13.54%,14.78MiB / 7.748GiB
+stats,10:59:29,cognifybench-sink-1,2.12%,9.758MiB / 7.748GiB
+pg,10:59:29,1,42
+redis,10:59:29,3987
+stats,10:59:34,cognifybench-worker-2,160.56%,112.4MiB / 7.748GiB
+stats,10:59:34,cognifybench-worker-3,138.62%,110.4MiB / 7.748GiB
+stats,10:59:34,cognifybench-lb-1,0.00%,9.586MiB / 7.748GiB
+stats,10:59:34,cognifybench-worker-1,150.42%,107.2MiB / 7.748GiB
+stats,10:59:34,cognifybench-server-2,9.55%,119MiB / 7.748GiB
+stats,10:59:34,cognifybench-server-1,9.00%,114.7MiB / 7.748GiB
+stats,10:59:34,cognifybench-pgbouncer-1,42.31%,3.684MiB / 7.748GiB
+stats,10:59:34,cognifybench-postgres-1,154.22%,194.7MiB / 7.748GiB
+stats,10:59:34,cognifybench-redis-1,11.18%,15.42MiB / 7.748GiB
+stats,10:59:34,cognifybench-sink-1,2.62%,10.64MiB / 7.748GiB
+pg,10:59:34,7,42
+redis,10:59:34,3305
+stats,10:59:39,cognifybench-lb-1,0.00%,9.586MiB / 7.748GiB
+stats,10:59:39,cognifybench-pgbouncer-1,0.32%,1.895MiB / 7.748GiB
+stats,10:59:39,cognifybench-postgres-1,7.35%,192.7MiB / 7.748GiB
+stats,10:59:39,cognifybench-redis-1,1.69%,14.61MiB / 7.748GiB
+stats,10:59:39,cognifybench-sink-1,0.40%,9.496MiB / 7.748GiB

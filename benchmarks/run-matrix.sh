@@ -31,6 +31,13 @@ STEADY_RATE="${STEADY_RATE:-8}" STEADY_DURATION="${STEADY_DURATION:-30s}"
 PREFIX="${PREFIX:-}"
 
 DC=(docker compose -f docker-compose.yml -f benchmarks/docker-compose.bench.yml)
+SERVICES=(postgres redis migrate server worker sink)
+# SCALE=1: API_REPLICAS API containers behind a load balancer, plus PgBouncer.
+if [ "${SCALE:-}" = 1 ]; then
+  export API_REPLICAS="${API_REPLICAS:-2}"
+  DC+=(-f docker-compose.scale.yml)
+  SERVICES+=(pgbouncer lb)
+fi
 export DATABASE_URL="postgresql://postgres:password@localhost:${POSTGRES_PORT}/cognify"
 export DIRECT_URL="$DATABASE_URL"
 export REDIS_URL="redis://localhost:${REDIS_PORT}"
@@ -40,7 +47,7 @@ API="http://localhost:${API_PORT}"
 tsx() { (cd "$ROOT/cognify-server" && npx tsx "$@"); }
 
 echo "Starting stack..."
-"${DC[@]}" up -d --build postgres redis migrate server worker sink >/dev/null
+"${DC[@]}" up -d --build --remove-orphans "${SERVICES[@]}" >/dev/null
 until curl -sf "$API/" >/dev/null; do sleep 1; done
 SETUP="$(tsx ../benchmarks/setup.ts | tail -1)"
 TOKEN="$(node -e 'console.log(JSON.parse(process.argv[1]).token)' "$SETUP")"
@@ -54,6 +61,8 @@ cat >"$OUT/${PREFIX}environment.json" <<EOF
   "docker": "$(docker info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes')",
   "mockLlmLatencyMs": $MOCK_LLM_LATENCY_MS,
   "workerConcurrency": $WORKFLOW_WORKER_CONCURRENCY,
+  "apiReplicas": $([ "${SCALE:-}" = 1 ] && echo "$API_REPLICAS" || echo 1),
+  "pgbouncer": $([ "${SCALE:-}" = 1 ] && echo true || echo false),
   "workflow": "trigger -> ai -> condition -> http (local sink) -> ai: 5 steps, 2 mock LLM calls",
   "saturation": { "rate": $SAT_RATE, "duration": "$SAT_DURATION" },
   "steady": { "rate": $STEADY_RATE, "duration": "$STEADY_DURATION" }
