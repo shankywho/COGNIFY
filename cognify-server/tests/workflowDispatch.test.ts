@@ -18,7 +18,7 @@ describe("workflowLifecycleService.dispatch - run row exists before credits are 
     runUpdates = [];
     saved.wfFind = (prisma.workflow as any).findUnique;
     saved.runCreate = (prisma.workflowRun as any).create;
-    saved.runUpdate = (prisma.workflowRun as any).update;
+    saved.runUpdate = (prisma.workflowRun as any).updateMany;
     saved.reserve = creditLedgerService.reserveCredits;
     saved.waiting = workflowExecQueue.getWaitingCount;
     saved.add = workflowExecQueue.add;
@@ -28,7 +28,7 @@ describe("workflowLifecycleService.dispatch - run row exists before credits are 
       calls.push("run.create");
       return { id: "run-1", status: "PENDING" };
     };
-    (prisma.workflowRun as any).update = async (args: any) => {
+    (prisma.workflowRun as any).updateMany = async (args: any) => {
       runUpdates.push(args);
       return {};
     };
@@ -42,7 +42,7 @@ describe("workflowLifecycleService.dispatch - run row exists before credits are 
   afterEach(() => {
     (prisma.workflow as any).findUnique = saved.wfFind;
     (prisma.workflowRun as any).create = saved.runCreate;
-    (prisma.workflowRun as any).update = saved.runUpdate;
+    (prisma.workflowRun as any).updateMany = saved.runUpdate;
     creditLedgerService.reserveCredits = saved.reserve;
     (workflowExecQueue as any).getWaitingCount = saved.waiting;
     (workflowExecQueue as any).add = saved.add;

@@ -1,6 +1,6 @@
 import { prisma } from "../../config/db";
 import { workflowExecQueue } from "../../queues/workflowQueue";
-import { creditLedgerService, InsufficientCreditsError } from "../billing/creditLedger.service";
+import { reserveAndEnqueue } from "./runQueueing";
 import { buildGraph, descendants } from "./runExecutor.service";
 import { logger } from "../../config/logger";
 import { positiveIntFromEnv } from "../../config/env";
@@ -167,26 +167,10 @@ export const workflowLifecycleService = {
       throw createErr;
     }
 
-    // 4. Atomically reserve credits for the run (ensures workspace balance >= 100)
+    // 4. Reserve credits (ensures workspace balance >= 100), then
+    // 5. enqueue the execution job for the background worker pool
     const RESERVED_CREDITS = 100;
-    try {
-      await creditLedgerService.reserveCredits(
-        workflow.workspace_id,
-        run.id,
-        RESERVED_CREDITS,
-        `reserve-${run.id}`
-      );
-    } catch (reserveErr: any) {
-      await prisma.workflowRun.update({
-        where: { id: run.id },
-        data: { status: "FAILED", error: reserveErr.message, completedAt: new Date() },
-      });
-      throw reserveErr;
-    }
-
-    // 5. Enqueue execution job for background worker pool
-    await workflowExecQueue.add(
-      "run-workflow",
+    await reserveAndEnqueue(
       {
         workflowId,
         runId: run.id,
@@ -197,7 +181,8 @@ export const workflowLifecycleService = {
         requestId,
         reservedCredits: RESERVED_CREDITS,
         traceCarrier: traceContext,
-      }
+      },
+      `reserve-${run.id}`
     );
 
     return {
@@ -303,27 +288,9 @@ export const workflowLifecycleService = {
       });
     }
 
-    // Reserve discounted credits for replay
+    // Replays reserve discounted credits
     const REPLAY_RESERVED_CREDITS = 50;
-    const replayReserveRef = `reserve-replay-${newRun.id}`;
-    try {
-      await creditLedgerService.reserveCredits(
-        workflow.workspace_id,
-        newRun.id,
-        REPLAY_RESERVED_CREDITS,
-        replayReserveRef
-      );
-    } catch (reserveErr: any) {
-      // Otherwise the run would sit in PENDING forever with no job to run it.
-      await prisma.workflowRun.update({
-        where: { id: newRun.id },
-        data: { status: "FAILED", error: reserveErr.message, completedAt: new Date() },
-      });
-      throw reserveErr;
-    }
-
-    await workflowExecQueue.add(
-      "run-workflow",
+    await reserveAndEnqueue(
       {
         workflowId,
         runId: newRun.id,
@@ -335,7 +302,8 @@ export const workflowLifecycleService = {
         requestId,
         reservedCredits: REPLAY_RESERVED_CREDITS,
         traceCarrier: replayTraceContext,
-      }
+      },
+      `reserve-replay-${newRun.id}`
     );
 
     return {

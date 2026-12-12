@@ -11,6 +11,7 @@ import {
 } from "../services/automation/workflowLifecycle.service";
 import { runExecutor, validateDefinition } from "../services/automation/runExecutor.service";
 import { InsufficientCreditsError } from "../services/billing/creditLedger.service";
+import { sendIfUnavailable } from "../utils/unavailable";
 import { logger } from "../config/logger";
 
 const router = Router();
@@ -189,6 +190,7 @@ router.post(
           maxQueueDepth: err.maxQueueDepth,
         });
       }
+      if (sendIfUnavailable(res, err)) return;
       if (err instanceof InsufficientCreditsError || err.statusCode === 402) {
         return res.status(402).json({
           error: "Payment Required",
@@ -256,6 +258,7 @@ router.post(
           maxQueueDepth: err.maxQueueDepth,
         });
       }
+      if (sendIfUnavailable(res, err)) return;
       if (err instanceof InsufficientCreditsError || err.statusCode === 402) {
         return res.status(402).json({
           error: "Payment Required",
@@ -304,6 +307,7 @@ router.post(
 
       res.json({ message: "Workflow triggered successfully", runId: result.runId });
     } catch (err: any) {
+      if (sendIfUnavailable(res, err)) return;
       res.status(500).json({ message: err.message });
     }
   }
@@ -455,6 +459,7 @@ router.post(
 
       res.json({ message: "Webhook received and workflow queued", runId: result.runId });
     } catch (err: any) {
+      if (sendIfUnavailable(res, err)) return;
       res.status(500).json({ message: err.message });
     }
   }

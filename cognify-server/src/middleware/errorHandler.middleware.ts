@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import * as Sentry from "@sentry/node";
 import { logger } from "../config/logger";
+import { sendIfUnavailable } from "../utils/unavailable";
 
 export const errorHandler = (
   err: Error,
@@ -14,6 +15,8 @@ export const errorHandler = (
 
   // Capture exception in Sentry
   Sentry.captureException(err);
+
+  if (sendIfUnavailable(res, err)) return;
 
   // Zod validation errors
   if (err.name === "ZodError") {
